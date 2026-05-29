@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
+import QrcodeVue from 'qrcode.vue';
 import { computed, ref } from 'vue';
 
 interface Modifier {
@@ -68,6 +69,7 @@ const cashReceivedKhr = ref<string>('');
 const isSubmittingOrder = ref(false);
 const localSuccessMessage = ref('');
 const page = usePage<POSPageProps>();
+const paymentReference = ref('');
 
 const sizeOptions: ModalOption[] = [
     { key: 'regular', label: 'Regular', priceAdjustmentUsd: 0 },
@@ -242,6 +244,27 @@ const canCompleteOrder = computed(() => {
 
     return changeDueUsd.value >= 0 && totalUsd.value > 0;
 });
+const khqrAmountKhr = computed(() => Math.max(totalKhr.value, 0));
+
+const buildTlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
+
+const buildMockKhqrPayload = () => {
+    const payloadFormatIndicator = buildTlv('00', '01');
+    const pointOfInitiationMethod = buildTlv('01', '12');
+    const merchantAccount = buildTlv('29', `${buildTlv('00', 'bakong')}${buildTlv('01', 'cafe.pos.demo')}`);
+    const merchantCategoryCode = buildTlv('52', '5812');
+    const transactionCurrency = buildTlv('53', '116');
+    const transactionAmount = buildTlv('54', String(khqrAmountKhr.value));
+    const countryCode = buildTlv('58', 'KH');
+    const merchantName = buildTlv('59', 'Cafe POS Demo');
+    const merchantCity = buildTlv('60', 'Phnom Penh');
+    const additionalData = buildTlv('62', `${buildTlv('01', paymentReference.value || 'POS000001')}`);
+    const mockCrc = buildTlv('63', 'ABCD');
+
+    return `${payloadFormatIndicator}${pointOfInitiationMethod}${merchantAccount}${merchantCategoryCode}${transactionCurrency}${transactionAmount}${countryCode}${merchantName}${merchantCity}${additionalData}${mockCrc}`;
+};
+
+const khqrPayload = computed(() => buildMockKhqrPayload());
 const modalItemTotalUsd = computed(() => {
     if (!activeProductForModifiers.value) {
         return 0;
@@ -264,6 +287,7 @@ const openPaymentModal = () => {
     paymentMethod.value = 'cash';
     cashReceivedUsd.value = '';
     cashReceivedKhr.value = '';
+    paymentReference.value = `POS-${Date.now().toString().slice(-8)}`;
     showPaymentModal.value = true;
 };
 
@@ -271,8 +295,10 @@ const closePaymentModal = () => {
     showPaymentModal.value = false;
 };
 
-const submitOrder = () => {
-    if (!canCompleteOrder.value || isSubmittingOrder.value || cart.value.length === 0) {
+const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
+    const effectivePaymentMethod = forcedPaymentMethod ?? paymentMethod.value;
+
+    if ((!canCompleteOrder.value && !forcedPaymentMethod) || isSubmittingOrder.value || cart.value.length === 0) {
         return;
     }
 
@@ -284,7 +310,7 @@ const submitOrder = () => {
             total_usd: Number(totalUsd.value.toFixed(2)),
             total_khr: totalKhr.value,
             exchange_rate: props.exchangeRate,
-            payment_method: paymentMethod.value,
+            payment_method: effectivePaymentMethod,
             cart: cart.value.map((item) => ({
                 product_id: item.product_id,
                 quantity: item.quantity,
@@ -622,7 +648,31 @@ const submitOrder = () => {
                     </section>
 
                     <section v-else class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                        <p class="text-sm font-medium text-slate-800">KHQR Dynamic Code Generation Coming Next</p>
+                        <div class="mx-auto max-w-sm rounded-2xl border-2 border-rose-700 bg-white p-4 shadow-sm">
+                            <div class="rounded-xl border-2 border-sky-800 bg-white p-4">
+                                <p class="text-center text-xs font-semibold uppercase tracking-[0.2em] text-sky-800">KHQR Payment</p>
+                                <p class="mt-2 text-center text-lg font-bold text-slate-900">Cafe POS Demo</p>
+                                <p class="mt-1 text-center text-xs text-slate-600">Order ID: {{ paymentReference }}</p>
+                                <p class="mt-3 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(khqrAmountKhr) }}</p>
+
+                                <div class="mt-4 flex justify-center">
+                                    <div class="rounded-xl border border-slate-200 bg-white p-2">
+                                        <QrcodeVue :value="khqrPayload" :size="170" level="M" render-as="svg" />
+                                    </div>
+                                </div>
+
+                                <p class="mt-3 text-center text-[11px] text-slate-500">Mock EMVCo payload generated locally for development.</p>
+
+                                <button
+                                    type="button"
+                                    class="mt-4 w-full rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-sky-800"
+                                    :disabled="isSubmittingOrder"
+                                    @click="submitOrder('khqr')"
+                                >
+                                    [Dev] Simulate Successful Scan
+                                </button>
+                            </div>
+                        </div>
                     </section>
                 </div>
 

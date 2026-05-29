@@ -39,6 +39,10 @@ Completed Work
 - Wired `/orders` POST route and connected POS "Complete Order" action to submit cart/totals/payment payload via Inertia router.
 - Added submit loading state to prevent double-submission and added post-success UX: cart reset, modal close, and success alert.
 - Ran database migrations for new sales ledger tables.
+- Installed local QR rendering utility (`qrcode.vue`) for fully offline in-browser QR generation.
+- Implemented KHQR payment presenter card in payment modal with branded styling, store name, order reference, and exact KHR total.
+- Added mock EMVCo-style Bakong payload generator and bound it to rendered QR code output.
+- Added development scan simulator button to trigger successful KHQR submit flow through existing secure checkout pipeline.
 
 Next Task
-- Build order history and audit interface (read-only first): list completed orders with line items/modifiers, payment method, cashier, totals, and timestamps.
+- Build order history + receipt review module: searchable list, order detail drawer, and printable digital receipt format for daily reconciliation.
