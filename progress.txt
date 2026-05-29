@@ -20,6 +20,10 @@ Completed Work
 - Added `/pos` route and Inertia page `POS/Index` for cashier workspace bootstrap.
 - Built responsive 2-column POS checkout layout with exchange rate header, category tabs, product grid, and read-only cart sidebar.
 - Implemented frontend category tab filtering using Vue refs/computed values.
+- Implemented POS cart state management with add/increment/decrement/remove interactions.
+- Added reactive cart sidebar rows with item quantity controls, subtotal display, and remove action.
+- Implemented real-time dual currency totals (`totalUsd`, `totalKhr`) using exchange rate conversion and KHR rounding.
+- Updated checkout summary panel with live totals and disabled "Proceed to Payment" action placeholder.
 
 Next Task
-- Implement cart state management (add/remove/update quantity), then wire product selection and live order subtotal/total calculations in USD and KHR.
+- Build modifier selection workflow (size/sweetness/etc.) before cart insertion, then persist selected modifiers into cart line items and recalculate subtotals.
