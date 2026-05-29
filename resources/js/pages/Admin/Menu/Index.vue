@@ -3,7 +3,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Pencil } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 interface Modifier {
     id: number;
@@ -34,9 +34,17 @@ interface AllCategory {
     name: string;
 }
 
+interface AllModifier {
+    id: number;
+    group_name: string;
+    name: string;
+    price_adjustment_usd: string;
+}
+
 const props = defineProps<{
     categories: Category[];
     allCategories: AllCategory[];
+    allModifiers: AllModifier[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -56,6 +64,16 @@ const form = useForm({
     category_id: props.allCategories[0]?.id ?? '',
     base_price_usd: '',
     description: '',
+    modifier_ids: [] as number[],
+});
+
+const groupedModifiers = computed(() => {
+    const groups: Record<string, AllModifier[]> = {};
+    for (const m of props.allModifiers) {
+        if (!groups[m.group_name]) groups[m.group_name] = [];
+        groups[m.group_name].push(m);
+    }
+    return groups;
 });
 
 const submitProduct = () => {
@@ -105,6 +123,7 @@ const openEditModal = (product: Product) => {
         category_id: product.category_id,
         base_price_usd: product.base_price_usd,
         description: product.description ?? '',
+        modifier_ids: product.modifiers.map((m) => m.id),
     });
     form.reset();
     showAddModal.value = true;
@@ -245,6 +264,35 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
                     ></textarea>
                     <p v-if="form.errors.description" class="text-xs font-medium text-rose-600">{{ form.errors.description }}</p>
                 </label>
+
+                <fieldset class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                    <legend class="text-sm font-semibold text-slate-900">Allowed Modifiers / Customizations</legend>
+                    <template v-for="(modifiers, group) in groupedModifiers" :key="group">
+                        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">{{ group }}</p>
+                        <div class="flex flex-wrap gap-3">
+                            <label
+                                v-for="modifier in modifiers"
+                                :key="modifier.id"
+                                class="flex cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm transition hover:border-emerald-300"
+                                :class="{ 'border-emerald-500 bg-emerald-50': form.modifier_ids.includes(modifier.id) }"
+                            >
+                                <input
+                                    type="checkbox"
+                                    :value="modifier.id"
+                                    v-model="form.modifier_ids"
+                                    class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-400"
+                                />
+                                <div>
+                                    <span class="text-slate-900">{{ modifier.name }}</span>
+                                    <span v-if="Number(modifier.price_adjustment_usd)" class="ml-1 text-xs text-amber-700">
+                                        +${{ Number(modifier.price_adjustment_usd).toFixed(2) }}
+                                    </span>
+                                </div>
+                            </label>
+                        </div>
+                    </template>
+                    <p v-if="!props.allModifiers.length" class="text-xs text-slate-500">No modifiers available. Create modifiers in the database first.</p>
+                </fieldset>
 
                 <div class="grid grid-cols-2 gap-2 pt-2">
                     <button
