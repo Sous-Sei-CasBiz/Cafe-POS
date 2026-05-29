@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\MenuController;
+use App\Http\Controllers\POSController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -12,7 +13,13 @@ Route::get('dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-Route::get('/admin/menu', [MenuController::class, 'index'])->name('admin.menu.index');
+Route::get('/admin/menu', [MenuController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('admin.menu.index');
+
+Route::get('/pos', [POSController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('pos.index');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
