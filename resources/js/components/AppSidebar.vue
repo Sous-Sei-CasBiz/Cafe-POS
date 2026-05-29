@@ -11,27 +11,27 @@ import AppLogo from './AppLogo.vue';
 const mainNavItems: NavItem[] = [
     {
         title: 'Dashboard',
-        href: '/dashboard',
+        url: '/dashboard',
         icon: LayoutGrid,
     },
     {
         title: 'POS Screen',
-        href: '/pos',
+        url: '/pos',
         icon: ShoppingCart,
     },
     {
         title: 'Barista KDS',
-        href: '/barista',
+        url: '/barista',
         icon: Coffee,
     },
     {
         title: 'Menu Management',
-        href: '/admin/menu',
+        url: '/admin/menu',
         icon: UtensilsCrossed,
     },
     {
         title: 'Sales Reports',
-        href: '/admin/reports',
+        url: '/admin/reports',
         icon: BarChart3,
     },
 ];
@@ -39,12 +39,12 @@ const mainNavItems: NavItem[] = [
 const footerNavItems: NavItem[] = [
     {
         title: 'Github Repo',
-        href: 'https://github.com/laravel/vue-starter-kit',
+        url: 'https://github.com/laravel/vue-starter-kit',
         icon: Folder,
     },
     {
         title: 'Documentation',
-        href: 'https://laravel.com/docs/starter-kits',
+        url: 'https://laravel.com/docs/starter-kits',
         icon: BookOpen,
     },
 ];

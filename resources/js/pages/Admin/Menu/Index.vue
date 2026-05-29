@@ -2,6 +2,7 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
+import { Pencil } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 interface Modifier {
@@ -14,7 +15,9 @@ interface Modifier {
 interface Product {
     id: number;
     name: string;
+    category_id: number;
     base_price_usd: string;
+    description: string | null;
     is_active: boolean;
     modifiers: Modifier[];
 }
@@ -44,21 +47,34 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const showAddModal = ref(false);
+const editingProduct = ref<Product | null>(null);
 const togglingProductId = ref<number | null>(null);
 
 const form = useForm({
+    id: null as number | null,
     name: '',
     category_id: props.allCategories[0]?.id ?? '',
     base_price_usd: '',
+    description: '',
 });
 
 const submitProduct = () => {
-    form.post(route('admin.menu.products.store'), {
-        onSuccess: () => {
-            form.reset();
-            showAddModal.value = false;
-        },
-    });
+    if (editingProduct.value) {
+        form.put(route('admin.menu.products.update', form.id), {
+            onSuccess: () => {
+                form.reset();
+                editingProduct.value = null;
+                showAddModal.value = false;
+            },
+        });
+    } else {
+        form.post(route('admin.menu.products.store'), {
+            onSuccess: () => {
+                form.reset();
+                showAddModal.value = false;
+            },
+        });
+    }
 };
 
 const toggleStatus = (product: Product) => {
@@ -76,6 +92,21 @@ const toggleStatus = (product: Product) => {
 const openAddModal = () => {
     form.reset();
     form.clearErrors();
+    editingProduct.value = null;
+    showAddModal.value = true;
+};
+
+const openEditModal = (product: Product) => {
+    editingProduct.value = product;
+    form.clearErrors();
+    form.defaults({
+        id: product.id,
+        name: product.name,
+        category_id: product.category_id,
+        base_price_usd: product.base_price_usd,
+        description: product.description ?? '',
+    });
+    form.reset();
     showAddModal.value = true;
 };
 
@@ -119,18 +150,27 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
                         >
                             <div class="flex items-start justify-between gap-3">
                                 <h3 class="text-base font-semibold text-slate-900">{{ product.name }}</h3>
-                                <button
-                                    type="button"
-                                    :disabled="togglingProductId === product.id"
-                                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2"
-                                    :class="product.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
-                                    @click="toggleStatus(product)"
-                                >
-                                    <span
-                                        class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition"
-                                        :class="product.is_active ? 'translate-x-5' : 'translate-x-0.5'"
-                                    ></span>
-                                </button>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                        @click="openEditModal(product)"
+                                    >
+                                        <Pencil class="h-4 w-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        :disabled="togglingProductId === product.id"
+                                        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2"
+                                        :class="product.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
+                                        @click="toggleStatus(product)"
+                                    >
+                                        <span
+                                            class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition"
+                                            :class="product.is_active ? 'translate-x-5' : 'translate-x-0.5'"
+                                        ></span>
+                                    </button>
+                                </div>
                             </div>
 
                             <p class="mt-2 text-lg font-bold text-amber-700">{{ formatUsd(product.base_price_usd) }}</p>
@@ -155,8 +195,8 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
     <div v-if="showAddModal" class="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
         <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
             <header class="border-b border-slate-200 px-5 py-4">
-                <h2 class="text-lg font-bold text-slate-900">Add New Product</h2>
-                <p class="mt-1 text-sm text-slate-500">Fill in the details below to create a new menu item.</p>
+                <h2 class="text-lg font-bold text-slate-900">{{ editingProduct ? 'Edit Product' : 'Add New Product' }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ editingProduct ? 'Update the details for this menu item.' : 'Fill in the details below to create a new menu item.' }}</p>
             </header>
 
             <form @submit.prevent="submitProduct" class="space-y-5 px-5 py-5">
@@ -195,11 +235,22 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
                     <p v-if="form.errors.base_price_usd" class="text-xs font-medium text-rose-600">{{ form.errors.base_price_usd }}</p>
                 </label>
 
+                <label class="space-y-1">
+                    <span class="text-sm font-medium text-slate-900">Description</span>
+                    <textarea
+                        v-model="form.description"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                        placeholder="Optional product description"
+                        rows="2"
+                    ></textarea>
+                    <p v-if="form.errors.description" class="text-xs font-medium text-rose-600">{{ form.errors.description }}</p>
+                </label>
+
                 <div class="grid grid-cols-2 gap-2 pt-2">
                     <button
                         type="button"
                         class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                        @click="showAddModal = false"
+                        @click="showAddModal = false; form.reset(); form.clearErrors(); editingProduct = null"
                     >
                         Cancel
                     </button>
@@ -209,7 +260,7 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
                         class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
                         :class="form.processing ? 'cursor-not-allowed bg-slate-400' : 'bg-emerald-600 hover:bg-emerald-700'"
                     >
-                        {{ form.processing ? 'Saving...' : 'Save Product' }}
+                        {{ form.processing ? 'Saving...' : (editingProduct ? 'Update Product' : 'Save Product') }}
                     </button>
                 </div>
             </form>

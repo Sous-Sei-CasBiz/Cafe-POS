@@ -57,6 +57,7 @@ Completed Work
 - Added full CRUD backend for Menu Management: `MenuController` store/create/update/toggleStatus methods with validation and Inertia-friendly redirects.
 - Added product management routes: POST store, PUT update, PATCH toggle-status.
 - Upgraded Admin Menu Vue page with interactive status toggle switches (instant visibility control via router.patch), Add Product modal using Inertia useForm, and inline Laravel validation error display.
+- Completed Menu CRUD: added Edit button (pencil icon) per product row, reusable modal that dynamically switches between create/update with form populated from selected product values, PUT submission for updates, description textarea field, and full state reset on modal close.
 
 Next Task
 - Implement user role/permission gating: middleware to restrict admin routes (menu/reports) to authorized roles, and enforce barista-only access for the KDS view.
