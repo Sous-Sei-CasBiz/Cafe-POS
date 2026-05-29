@@ -41,6 +41,8 @@ interface ModalOption {
     priceAdjustmentUsd: number;
 }
 
+type PaymentMethod = 'cash' | 'khqr';
+
 const props = defineProps<{
     categories: Category[];
     exchangeRate: number;
@@ -53,6 +55,10 @@ const filteredProducts = computed(() => activeCategory.value?.products ?? []);
 
 const cart = ref<CartItem[]>([]);
 const activeProductForModifiers = ref<Product | null>(null);
+const showPaymentModal = ref(false);
+const paymentMethod = ref<PaymentMethod>('cash');
+const cashReceivedUsd = ref<string>('');
+const cashReceivedKhr = ref<string>('');
 
 const sizeOptions: ModalOption[] = [
     { key: 'regular', label: 'Regular', priceAdjustmentUsd: 0 },
@@ -192,6 +198,41 @@ const itemSubtotalUsd = (item: CartItem) => itemUnitTotalUsd(item) * item.quanti
 
 const totalUsd = computed(() => cart.value.reduce((sum, item) => sum + itemSubtotalUsd(item), 0));
 const totalKhr = computed(() => Math.round(totalUsd.value * props.exchangeRate));
+const parsedCashUsd = computed(() => {
+    const value = Number(cashReceivedUsd.value || 0);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+});
+const parsedCashKhr = computed(() => {
+    const value = Number(cashReceivedKhr.value || 0);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+});
+const totalCashReceivedInUsd = computed(() => parsedCashUsd.value + parsedCashKhr.value / props.exchangeRate);
+const changeDueUsd = computed(() => totalCashReceivedInUsd.value - totalUsd.value);
+const roundedChangeKhr = computed(() => {
+    if (changeDueUsd.value <= 0) {
+        return 0;
+    }
+
+    return Math.round((changeDueUsd.value * props.exchangeRate) / 100) * 100;
+});
+const smartSplitChange = computed(() => {
+    if (changeDueUsd.value <= 0) {
+        return { usd: 0, khr: 0 };
+    }
+
+    const usdWhole = Math.floor(changeDueUsd.value);
+    const remainderUsd = changeDueUsd.value - usdWhole;
+    const khr = Math.round((remainderUsd * props.exchangeRate) / 100) * 100;
+
+    return { usd: usdWhole, khr };
+});
+const canCompleteOrder = computed(() => {
+    if (paymentMethod.value === 'khqr') {
+        return totalUsd.value > 0;
+    }
+
+    return changeDueUsd.value >= 0 && totalUsd.value > 0;
+});
 const modalItemTotalUsd = computed(() => {
     if (!activeProductForModifiers.value) {
         return 0;
@@ -208,6 +249,18 @@ const modalItemTotalUsd = computed(() => {
 
 const formatUsd = (value: number | string) => `$${Number(value).toFixed(2)}`;
 const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(value);
+const formatKhr = (value: number) => `${formatKhrRate(value)} KHR`;
+
+const openPaymentModal = () => {
+    paymentMethod.value = 'cash';
+    cashReceivedUsd.value = '';
+    cashReceivedKhr.value = '';
+    showPaymentModal.value = true;
+};
+
+const closePaymentModal = () => {
+    showPaymentModal.value = false;
+};
 </script>
 
 <template>
@@ -324,8 +377,14 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                     </div>
                     <button
                         type="button"
-                        disabled
-                        class="mt-4 w-full cursor-not-allowed rounded-xl bg-slate-300 px-4 py-3 text-sm font-semibold text-white opacity-80"
+                        :disabled="cart.length === 0"
+                        class="mt-4 w-full rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
+                        :class="
+                            cart.length
+                                ? 'bg-emerald-600 hover:bg-emerald-700'
+                                : 'cursor-not-allowed bg-slate-300 opacity-80'
+                        "
+                        @click="openPaymentModal"
                     >
                         Proceed to Payment
                     </button>
@@ -337,7 +396,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
             <div class="flex h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
                 <header class="border-b border-slate-200 px-5 py-4">
                     <h2 class="text-lg font-bold text-slate-900">{{ activeProductForModifiers.name }}</h2>
-                    <p class="mt-1 text-sm text-slate-500">Choose drink options before adding to cart.</p>
+                    <p class="mt-1 text-sm text-slate-700">Choose drink options before adding to cart.</p>
                 </header>
 
                 <div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
@@ -347,11 +406,11 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                             <label
                                 v-for="option in sizeOptions"
                                 :key="option.key"
-                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
                                 :class="selectedSizeKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
                             >
                                 <span>{{ option.label }}</span>
-                                <span class="text-xs text-slate-500">{{ option.priceAdjustmentUsd ? `+${formatUsd(option.priceAdjustmentUsd)}` : '+$0.00' }}</span>
+                                <span class="text-xs text-slate-700">{{ option.priceAdjustmentUsd ? `+${formatUsd(option.priceAdjustmentUsd)}` : '+$0.00' }}</span>
                                 <input v-model="selectedSizeKey" class="sr-only" type="radio" name="size" :value="option.key" />
                             </label>
                         </div>
@@ -363,7 +422,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                             <label
                                 v-for="option in sugarOptions"
                                 :key="option.key"
-                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm"
+                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm text-slate-900"
                                 :class="selectedSugarKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
                             >
                                 {{ option.label }}
@@ -378,7 +437,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                             <label
                                 v-for="option in iceOptions"
                                 :key="option.key"
-                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm"
+                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm text-slate-900"
                                 :class="selectedIceKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
                             >
                                 {{ option.label }}
@@ -393,7 +452,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                             <label
                                 v-for="option in addonOptions"
                                 :key="option.key"
-                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
                                 :class="selectedAddonKeys.includes(option.key) ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
                             >
                                 <span>{{ option.label }}</span>
@@ -406,7 +465,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
 
                 <footer class="border-t border-slate-200 bg-white p-4">
                     <div class="mb-3 flex items-center justify-between">
-                        <span class="text-sm text-slate-500">This item total</span>
+                        <span class="text-sm text-slate-800">This item total</span>
                         <span class="text-lg font-bold text-emerald-700">{{ formatUsd(modalItemTotalUsd) }}</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
@@ -423,6 +482,115 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                             @click="addCustomizedProductToCart"
                         >
                             Add to Cart
+                        </button>
+                    </div>
+                </footer>
+            </div>
+        </div>
+
+        <div v-if="showPaymentModal" class="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
+            <div class="flex h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+                <header class="border-b border-slate-200 px-5 py-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Payment</p>
+                    <h2 class="mt-1 text-xl font-bold text-slate-900">
+                        Total Due: {{ formatUsd(totalUsd) }} / {{ formatKhr(totalKhr) }}
+                    </h2>
+                </header>
+
+                <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-900">Payment Method</h3>
+                        <div class="mt-3 grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
+                                :class="paymentMethod === 'cash' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-800'"
+                                @click="paymentMethod = 'cash'"
+                            >
+                                Cash
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
+                                :class="paymentMethod === 'khqr' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-800'"
+                                @click="paymentMethod = 'khqr'"
+                            >
+                                KHQR
+                            </button>
+                        </div>
+                    </section>
+
+                    <section v-if="paymentMethod === 'cash'" class="space-y-4">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label class="space-y-1">
+                                <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">Cash Received (USD)</span>
+                                <input
+                                    v-model="cashReceivedUsd"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                                    placeholder="0.00"
+                                />
+                            </label>
+                            <label class="space-y-1">
+                                <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">Cash Received (KHR)</span>
+                                <input
+                                    v-model="cashReceivedKhr"
+                                    type="number"
+                                    min="0"
+                                    step="100"
+                                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                                    placeholder="0"
+                                />
+                            </label>
+                        </div>
+
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="text-slate-600">Total Cash Received (USD)</span>
+                                <span class="font-semibold text-slate-900">{{ formatUsd(totalCashReceivedInUsd) }}</span>
+                            </div>
+                            <div class="mt-2 flex items-center justify-between text-sm">
+                                <span class="text-slate-600">Change Due (USD)</span>
+                                <span class="font-semibold" :class="changeDueUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'">
+                                    {{ formatUsd(changeDueUsd) }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div v-if="changeDueUsd > 0" class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                            <p class="text-sm font-semibold text-emerald-900">Change Options</p>
+                            <p class="text-sm text-emerald-800">Option A (All USD): {{ formatUsd(changeDueUsd) }}</p>
+                            <p class="text-sm text-emerald-800">Option B (All KHR): {{ formatKhr(roundedChangeKhr) }}</p>
+                            <p class="text-sm text-emerald-800">
+                                Option C (Smart Split):
+                                {{ formatUsd(smartSplitChange.usd) }} + {{ formatKhr(smartSplitChange.khr) }}
+                            </p>
+                        </div>
+                    </section>
+
+                    <section v-else class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <p class="text-sm font-medium text-slate-800">KHQR Dynamic Code Generation Coming Next</p>
+                    </section>
+                </div>
+
+                <footer class="border-t border-slate-200 bg-white p-4">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                            @click="closePaymentModal"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="!canCompleteOrder"
+                            class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
+                            :class="canCompleteOrder ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                        >
+                            Complete Order
                         </button>
                     </div>
                 </footer>

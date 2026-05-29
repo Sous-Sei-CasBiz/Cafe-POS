@@ -29,6 +29,11 @@ Completed Work
 - Added real-time per-item customization total in modal and clean cancel/add actions.
 - Upgraded cart line identity to unique keys based on product + selected options to merge only identical customizations.
 - Rendered selected option summaries under each cart item for cashier verification.
+- Added POS payment modal with total due shown in USD/KHR and method toggle for Cash/KHQR.
+- Enabled proceed-to-payment button only when cart has items and wired modal open/close state.
+- Implemented mixed-currency cash assistant with USD/KHR tendered inputs and normalized total received in USD.
+- Added real-time change calculations and intelligent options: all USD, all KHR (rounded), and smart USD/KHR split.
+- Added KHQR placeholder state and conditional complete-order button enablement based on payment readiness.
 
 Next Task
-- Build payment flow foundation: payment method selection (Cash/KHQR), tendered amount input, and live change calculation in USD/KHR.
+- Build final checkout submission flow: prepare order payload (items/modifiers/totals/payment snapshot), persist via backend API, and reset POS state on success.
