@@ -14,6 +14,8 @@ Completed Work
 - Created `Admin\MenuController@index` with eager loading (`products.modifiers`) and JSON response output.
 - Added `/admin/menu` route to expose catalog retrieval endpoint.
 - Ran `php artisan db:seed` successfully.
+- Updated `Admin\MenuController@index` to return Inertia view `Admin/Menu/Index` with eager-loaded catalog data.
+- Created read-only Vue page for admin menu catalog display with category/product/modifier rendering.
 
 Next Task
-- Build the Sales Ledger database layer by creating migrations and models for `orders` and `order_items` (including historical pricing fields, exchange-rate snapshot, and selected modifiers JSON).
+- Build read/write admin menu management endpoints and validation rules (Create/Edit/Delete categories, products, and modifiers), then connect them to Inertia forms.
