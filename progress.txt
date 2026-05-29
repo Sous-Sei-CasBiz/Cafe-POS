@@ -58,6 +58,9 @@ Completed Work
 - Added product management routes: POST store, PUT update, PATCH toggle-status.
 - Upgraded Admin Menu Vue page with interactive status toggle switches (instant visibility control via router.patch), Add Product modal using Inertia useForm, and inline Laravel validation error display.
 - Completed Menu CRUD: added Edit button (pencil icon) per product row, reusable modal that dynamically switches between create/update with form populated from selected product values, PUT submission for updates, description textarea field, and full state reset on modal close.
+- Implemented product-modifier many-to-many relationship with `product_modifier` pivot table migration and seeder for existing data.
+- Added modifier selection checkboxes to create/edit modal, grouped by `group_name`, with pre-population on edit and full reset on close.
+- Updated MenuController@store and @update to accept `modifier_ids` array and `description` field with validation and sync.
 
 Next Task
 - Implement user role/permission gating: middleware to restrict admin routes (menu/reports) to authorized roles, and enforce barista-only access for the KDS view.

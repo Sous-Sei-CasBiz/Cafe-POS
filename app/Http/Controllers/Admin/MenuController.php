@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Modifier;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,9 +25,15 @@ class MenuController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        $allModifiers = Modifier::query()
+            ->orderBy('group_name')
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('Admin/Menu/Index', [
             'categories' => $categories,
             'allCategories' => $allCategories,
+            'allModifiers' => $allModifiers,
         ]);
     }
 
@@ -36,10 +43,17 @@ class MenuController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'base_price_usd' => ['required', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['boolean'],
+            'modifier_ids' => ['nullable', 'array'],
+            'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
         ]);
 
-        Product::query()->create($validated);
+        $product = Product::query()->create($validated);
+
+        if (!empty($validated['modifier_ids'])) {
+            $product->modifiers()->sync($validated['modifier_ids']);
+        }
 
         return to_route('admin.menu.index')->with('success', 'Product created successfully.');
     }
@@ -50,9 +64,14 @@ class MenuController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'base_price_usd' => ['required', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'modifier_ids' => ['nullable', 'array'],
+            'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
         ]);
 
         $product->update($validated);
+
+        $product->modifiers()->sync($validated['modifier_ids'] ?? []);
 
         return to_route('admin.menu.index')->with('success', 'Product updated successfully.');
     }

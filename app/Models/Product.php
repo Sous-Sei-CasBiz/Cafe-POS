@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
@@ -12,6 +12,7 @@ class Product extends Model
         'category_id',
         'name',
         'base_price_usd',
+        'description',
         'image_url',
         'is_active',
     ];
@@ -26,8 +27,8 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function modifiers(): HasMany
+    public function modifiers(): BelongsToMany
     {
-        return $this->hasMany(Modifier::class);
+        return $this->belongsToMany(Modifier::class);
     }
 }
