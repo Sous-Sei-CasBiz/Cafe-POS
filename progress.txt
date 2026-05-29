@@ -47,6 +47,9 @@ Completed Work
 - Added Barista queue backend pipeline: `BaristaController@index` to fetch preparing orders with eager-loaded items/products sorted oldest first.
 - Added Barista queue frontend KDS page with readable ticket cards, live minutes-ago timer, payment badge, and highlighted sugar/ice modifiers.
 - Added order bump endpoint `/orders/{order}/complete` and wired ticket-level "Mark as Completed" action.
+- Refined POS checkout redirect/callback pipeline for Inertia: order store now redirects via route response and cash/KHQR submit includes explicit success/error handlers.
+- Verified checkout success flow clears cart state, closes payment modal, and surfaces user feedback after completion.
+- Added 5-second Inertia partial reload polling to Barista KDS using `router.reload({ only: ['orders'], preserveScroll: true })` for silent background order sync.
 
 Next Task
-- Add lightweight queue refresh UX (manual refresh + timestamp) and then implement read-only Order History/Audit view for completed orders.
+- Implement read-only Order History/Audit view for completed orders with search, filters, and printable receipt modal.

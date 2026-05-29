@@ -38,16 +38,27 @@ const now = ref(Date.now());
 const completingOrderId = ref<number | null>(null);
 
 let timerId: number | undefined;
+let pollId: number | undefined;
 
 onMounted(() => {
     timerId = window.setInterval(() => {
         now.value = Date.now();
     }, 1000);
+
+    pollId = window.setInterval(() => {
+        router.reload({
+            only: ['orders'],
+            preserveScroll: true,
+        });
+    }, 5000);
 });
 
 onUnmounted(() => {
     if (timerId) {
         window.clearInterval(timerId);
+    }
+    if (pollId) {
+        window.clearInterval(pollId);
     }
 });
 
