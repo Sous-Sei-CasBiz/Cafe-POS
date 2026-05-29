@@ -53,7 +53,10 @@ Completed Work
 - Added Daily Sales Dashboard and shift reporting backend with `Admin/ReportController@index` aggregating today's completed order metrics.
 - Built dashboard view with Cash USD/KHR drawer cards, KHQR volume metrics, total order count, transactions table, and top-selling drinks leaderboard with horizontal bar indicators.
 - All sales data is computed live from the existing `orders` and `order_items` tables — no new migrations required.
+- Extended AppSidebar.vue navigation with operational links (POS Screen, Barista KDS, Menu Management, Sales Reports) for unified app-wide sidebar navigation.
+- Added full CRUD backend for Menu Management: `MenuController` store/create/update/toggleStatus methods with validation and Inertia-friendly redirects.
+- Added product management routes: POST store, PUT update, PATCH toggle-status.
+- Upgraded Admin Menu Vue page with interactive status toggle switches (instant visibility control via router.patch), Add Product modal using Inertia useForm, and inline Laravel validation error display.
 
 Next Task
-- Implement order level row-level actions: view full receipt, print or refund from the dashboard.
-- Remaining for deployment: add proper KHQR/Bakong live integration, receipt printing, and user permission gating on admin routes.
+- Implement user role/permission gating: middleware to restrict admin routes (menu/reports) to authorized roles, and enforce barista-only access for the KDS view.

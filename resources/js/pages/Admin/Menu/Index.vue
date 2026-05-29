@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
 interface Modifier {
     id: number;
@@ -25,8 +26,14 @@ interface Category {
     products: Product[];
 }
 
-defineProps<{
+interface AllCategory {
+    id: number;
+    name: string;
+}
+
+const props = defineProps<{
     categories: Category[];
+    allCategories: AllCategory[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -35,6 +42,42 @@ const breadcrumbs: BreadcrumbItem[] = [
         href: '/admin/menu',
     },
 ];
+
+const showAddModal = ref(false);
+const togglingProductId = ref<number | null>(null);
+
+const form = useForm({
+    name: '',
+    category_id: props.allCategories[0]?.id ?? '',
+    base_price_usd: '',
+});
+
+const submitProduct = () => {
+    form.post(route('admin.menu.products.store'), {
+        onSuccess: () => {
+            form.reset();
+            showAddModal.value = false;
+        },
+    });
+};
+
+const toggleStatus = (product: Product) => {
+    if (togglingProductId.value) return;
+    togglingProductId.value = product.id;
+
+    router.patch(route('admin.menu.products.toggle-status', product.id), undefined, {
+        preserveScroll: true,
+        onFinish: () => {
+            togglingProductId.value = null;
+        },
+    });
+};
+
+const openAddModal = () => {
+    form.reset();
+    form.clearErrors();
+    showAddModal.value = true;
+};
 
 const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
 </script>
@@ -45,10 +88,19 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="min-h-full bg-gradient-to-br from-amber-50 via-white to-emerald-50 p-4 md:p-6">
             <div class="mx-auto max-w-6xl space-y-6">
-                <header class="rounded-2xl border border-amber-100 bg-white/90 p-6 shadow-sm backdrop-blur">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700">Admin</p>
-                    <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Menu Catalog</h1>
-                    <p class="mt-2 text-sm text-slate-600">Read-only catalog preview powered by Inertia data from Laravel.</p>
+                <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-100 bg-white/90 p-6 shadow-sm backdrop-blur">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700">Admin</p>
+                        <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Menu Catalog</h1>
+                        <p class="mt-2 text-sm text-slate-600">Manage products, pricing, and visibility across your POS system.</p>
+                    </div>
+                    <button
+                        type="button"
+                        class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                        @click="openAddModal"
+                    >
+                        + Add New Product
+                    </button>
                 </header>
 
                 <section v-for="category in categories" :key="category.id" class="space-y-3">
@@ -67,12 +119,18 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
                         >
                             <div class="flex items-start justify-between gap-3">
                                 <h3 class="text-base font-semibold text-slate-900">{{ product.name }}</h3>
-                                <span
-                                    class="rounded-full px-2.5 py-1 text-xs font-semibold"
-                                    :class="product.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'"
+                                <button
+                                    type="button"
+                                    :disabled="togglingProductId === product.id"
+                                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2"
+                                    :class="product.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
+                                    @click="toggleStatus(product)"
                                 >
-                                    {{ product.is_active ? 'Active' : 'Inactive' }}
-                                </span>
+                                    <span
+                                        class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition"
+                                        :class="product.is_active ? 'translate-x-5' : 'translate-x-0.5'"
+                                    ></span>
+                                </button>
                             </div>
 
                             <p class="mt-2 text-lg font-bold text-amber-700">{{ formatUsd(product.base_price_usd) }}</p>
@@ -93,4 +151,68 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
             </div>
         </div>
     </AppLayout>
+
+    <div v-if="showAddModal" class="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
+        <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
+            <header class="border-b border-slate-200 px-5 py-4">
+                <h2 class="text-lg font-bold text-slate-900">Add New Product</h2>
+                <p class="mt-1 text-sm text-slate-500">Fill in the details below to create a new menu item.</p>
+            </header>
+
+            <form @submit.prevent="submitProduct" class="space-y-5 px-5 py-5">
+                <label class="space-y-1">
+                    <span class="text-sm font-medium text-slate-900">Product Name</span>
+                    <input
+                        v-model="form.name"
+                        type="text"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                        placeholder="e.g. Iced Matcha Latte"
+                    />
+                    <p v-if="form.errors.name" class="text-xs font-medium text-rose-600">{{ form.errors.name }}</p>
+                </label>
+
+                <label class="space-y-1">
+                    <span class="text-sm font-medium text-slate-900">Category</span>
+                    <select
+                        v-model="form.category_id"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                    >
+                        <option v-for="cat in allCategories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                    </select>
+                    <p v-if="form.errors.category_id" class="text-xs font-medium text-rose-600">{{ form.errors.category_id }}</p>
+                </label>
+
+                <label class="space-y-1">
+                    <span class="text-sm font-medium text-slate-900">Base Price (USD)</span>
+                    <input
+                        v-model="form.base_price_usd"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                        placeholder="e.g. 3.50"
+                    />
+                    <p v-if="form.errors.base_price_usd" class="text-xs font-medium text-rose-600">{{ form.errors.base_price_usd }}</p>
+                </label>
+
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                    <button
+                        type="button"
+                        class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                        @click="showAddModal = false"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
+                        :class="form.processing ? 'cursor-not-allowed bg-slate-400' : 'bg-emerald-600 hover:bg-emerald-700'"
+                    >
+                        {{ form.processing ? 'Saving...' : 'Save Product' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </template>

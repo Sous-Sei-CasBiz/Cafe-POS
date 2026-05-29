@@ -20,6 +20,18 @@ Route::get('/admin/menu', [MenuController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('admin.menu.index');
 
+Route::post('/admin/menu/products', [MenuController::class, 'store'])
+    ->middleware(['auth', 'verified'])
+    ->name('admin.menu.products.store');
+
+Route::put('/admin/menu/products/{product}', [MenuController::class, 'update'])
+    ->middleware(['auth', 'verified'])
+    ->name('admin.menu.products.update');
+
+Route::patch('/admin/menu/products/{product}/toggle-status', [MenuController::class, 'toggleStatus'])
+    ->middleware(['auth', 'verified'])
+    ->name('admin.menu.products.toggle-status');
+
 Route::get('/admin/reports', [ReportController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('admin.reports.index');
