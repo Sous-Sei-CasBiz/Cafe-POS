@@ -1,0 +1,1 @@
+Please read rules.md and progress.txt before starting.
