@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\MenuController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\POSController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -20,6 +21,10 @@ Route::get('/admin/menu', [MenuController::class, 'index'])
 Route::get('/pos', [POSController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('pos.index');
+
+Route::post('/orders', [OrderController::class, 'store'])
+    ->middleware(['auth', 'verified'])
+    ->name('orders.store');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

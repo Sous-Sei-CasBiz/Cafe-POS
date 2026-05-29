@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -43,6 +43,12 @@ interface ModalOption {
 
 type PaymentMethod = 'cash' | 'khqr';
 
+interface POSPageProps {
+    flash?: {
+        success?: string;
+    };
+}
+
 const props = defineProps<{
     categories: Category[];
     exchangeRate: number;
@@ -59,6 +65,9 @@ const showPaymentModal = ref(false);
 const paymentMethod = ref<PaymentMethod>('cash');
 const cashReceivedUsd = ref<string>('');
 const cashReceivedKhr = ref<string>('');
+const isSubmittingOrder = ref(false);
+const localSuccessMessage = ref('');
+const page = usePage<POSPageProps>();
 
 const sizeOptions: ModalOption[] = [
     { key: 'regular', label: 'Regular', priceAdjustmentUsd: 0 },
@@ -261,12 +270,54 @@ const openPaymentModal = () => {
 const closePaymentModal = () => {
     showPaymentModal.value = false;
 };
+
+const submitOrder = () => {
+    if (!canCompleteOrder.value || isSubmittingOrder.value || cart.value.length === 0) {
+        return;
+    }
+
+    isSubmittingOrder.value = true;
+
+    router.post(
+        route('orders.store'),
+        {
+            total_usd: Number(totalUsd.value.toFixed(2)),
+            total_khr: totalKhr.value,
+            exchange_rate: props.exchangeRate,
+            payment_method: paymentMethod.value,
+            cart: cart.value.map((item) => ({
+                product_id: item.product_id,
+                quantity: item.quantity,
+                base_price_usd: Number(item.base_price_usd),
+                modifier_adjustment_usd: item.modifier_adjustment_usd,
+                selected_options: item.selected_options,
+            })),
+        },
+        {
+            onSuccess: () => {
+                cart.value = [];
+                closePaymentModal();
+                localSuccessMessage.value = page.props.flash?.success ?? 'Order Completed Successfully';
+                setTimeout(() => {
+                    localSuccessMessage.value = '';
+                }, 2500);
+            },
+            onFinish: () => {
+                isSubmittingOrder.value = false;
+            },
+        },
+    );
+};
 </script>
 
 <template>
     <Head title="POS Checkout" />
 
     <div class="h-screen overflow-hidden bg-slate-100">
+        <div v-if="localSuccessMessage" class="pointer-events-none fixed right-4 top-4 z-[80] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-lg">
+            {{ localSuccessMessage }}
+        </div>
+
         <div class="grid h-full grid-cols-1 lg:grid-cols-10">
             <section class="flex h-full min-h-0 flex-col border-b border-slate-200 bg-white lg:col-span-7 lg:border-b-0 lg:border-r">
                 <header class="border-b border-slate-200 px-4 py-4 sm:px-6">
@@ -586,11 +637,16 @@ const closePaymentModal = () => {
                         </button>
                         <button
                             type="button"
-                            :disabled="!canCompleteOrder"
+                            :disabled="!canCompleteOrder || isSubmittingOrder"
                             class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
-                            :class="canCompleteOrder ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                            :class="canCompleteOrder && !isSubmittingOrder ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                            @click="submitOrder"
                         >
-                            Complete Order
+                            <span v-if="isSubmittingOrder" class="inline-flex items-center gap-2">
+                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
+                                Processing...
+                            </span>
+                            <span v-else>Complete Order</span>
                         </button>
                     </div>
                 </footer>

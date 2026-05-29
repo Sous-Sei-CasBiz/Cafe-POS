@@ -34,6 +34,11 @@ Completed Work
 - Implemented mixed-currency cash assistant with USD/KHR tendered inputs and normalized total received in USD.
 - Added real-time change calculations and intelligent options: all USD, all KHR (rounded), and smart USD/KHR split.
 - Added KHQR placeholder state and conditional complete-order button enablement based on payment readiness.
+- Added secure checkout storage pipeline with `OrderController@store` using `DB::transaction()` to persist `orders` and `order_items` atomically.
+- Added `orders` and `order_items` migrations/models with historical pricing fields and JSON modifier snapshot support.
+- Wired `/orders` POST route and connected POS "Complete Order" action to submit cart/totals/payment payload via Inertia router.
+- Added submit loading state to prevent double-submission and added post-success UX: cart reset, modal close, and success alert.
+- Ran database migrations for new sales ledger tables.
 
 Next Task
-- Build final checkout submission flow: prepare order payload (items/modifiers/totals/payment snapshot), persist via backend API, and reset POS state on success.
+- Build order history and audit interface (read-only first): list completed orders with line items/modifiers, payment method, cashier, totals, and timestamps.
