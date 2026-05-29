@@ -43,6 +43,10 @@ Completed Work
 - Implemented KHQR payment presenter card in payment modal with branded styling, store name, order reference, and exact KHR total.
 - Added mock EMVCo-style Bakong payload generator and bound it to rendered QR code output.
 - Added development scan simulator button to trigger successful KHQR submit flow through existing secure checkout pipeline.
+- Updated POS checkout order creation lifecycle to set new orders to `preparing`.
+- Added Barista queue backend pipeline: `BaristaController@index` to fetch preparing orders with eager-loaded items/products sorted oldest first.
+- Added Barista queue frontend KDS page with readable ticket cards, live minutes-ago timer, payment badge, and highlighted sugar/ice modifiers.
+- Added order bump endpoint `/orders/{order}/complete` and wired ticket-level "Mark as Completed" action.
 
 Next Task
-- Build order history + receipt review module: searchable list, order detail drawer, and printable digital receipt format for daily reconciliation.
+- Add lightweight queue refresh UX (manual refresh + timestamp) and then implement read-only Order History/Audit view for completed orders.

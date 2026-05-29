@@ -39,7 +39,7 @@ class OrderController extends Controller
                 'total_khr' => $validated['total_khr'],
                 'exchange_rate' => $validated['exchange_rate'],
                 'payment_method' => $validated['payment_method'],
-                'status' => 'completed',
+                'status' => 'preparing',
             ]);
 
             foreach ($validated['cart'] as $item) {
@@ -57,6 +57,15 @@ class OrderController extends Controller
             }
         });
 
-        return back()->with('success', 'Order Completed Successfully');
+        return back()->with('success', 'Order Submitted to Barista Queue');
+    }
+
+    public function complete(Order $order): RedirectResponse
+    {
+        $order->update([
+            'status' => 'completed',
+        ]);
+
+        return back()->with('success', 'Order marked as completed.');
     }
 }
