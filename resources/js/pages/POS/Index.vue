@@ -26,10 +26,19 @@ interface Category {
 }
 
 interface CartItem {
-    id: number;
+    key: string;
+    product_id: number;
     name: string;
     base_price_usd: string;
+    modifier_adjustment_usd: number;
+    selected_options: string[];
     quantity: number;
+}
+
+interface ModalOption {
+    key: string;
+    label: string;
+    priceAdjustmentUsd: number;
 }
 
 const props = defineProps<{
@@ -43,54 +52,159 @@ const activeCategory = computed(() => props.categories.find((category) => catego
 const filteredProducts = computed(() => activeCategory.value?.products ?? []);
 
 const cart = ref<CartItem[]>([]);
+const activeProductForModifiers = ref<Product | null>(null);
 
-const addToCart = (product: Product) => {
-    const existingItem = cart.value.find((item) => item.id === product.id);
+const sizeOptions: ModalOption[] = [
+    { key: 'regular', label: 'Regular', priceAdjustmentUsd: 0 },
+    { key: 'large', label: 'Large', priceAdjustmentUsd: 0.5 },
+];
+
+const sugarOptions: ModalOption[] = [
+    { key: 'sugar_0', label: '0% Sugar', priceAdjustmentUsd: 0 },
+    { key: 'sugar_20', label: '20% Sugar', priceAdjustmentUsd: 0 },
+    { key: 'sugar_30', label: '30% Sugar', priceAdjustmentUsd: 0 },
+    { key: 'sugar_50', label: '50% Sugar', priceAdjustmentUsd: 0 },
+    { key: 'sugar_70', label: '70% Sugar', priceAdjustmentUsd: 0 },
+    { key: 'sugar_100', label: '100% Sugar', priceAdjustmentUsd: 0 },
+];
+
+const iceOptions: ModalOption[] = [
+    { key: 'ice_none', label: 'No Ice', priceAdjustmentUsd: 0 },
+    { key: 'ice_less', label: 'Less Ice', priceAdjustmentUsd: 0 },
+    { key: 'ice_normal', label: 'Normal Ice', priceAdjustmentUsd: 0 },
+];
+
+const addonOptions: ModalOption[] = [
+    { key: 'addon_extra_shot', label: 'Extra Shot', priceAdjustmentUsd: 0.5 },
+    { key: 'addon_coffee_jelly', label: 'Coffee Jelly', priceAdjustmentUsd: 0.3 },
+];
+
+const selectedSizeKey = ref<string>(sizeOptions[0].key);
+const selectedSugarKey = ref<string>(sugarOptions[3].key);
+const selectedIceKey = ref<string>(iceOptions[2].key);
+const selectedAddonKeys = ref<string[]>([]);
+
+const selectedSize = computed(() => sizeOptions.find((option) => option.key === selectedSizeKey.value) ?? sizeOptions[0]);
+const selectedSugar = computed(() => sugarOptions.find((option) => option.key === selectedSugarKey.value) ?? sugarOptions[0]);
+const selectedIce = computed(() => iceOptions.find((option) => option.key === selectedIceKey.value) ?? iceOptions[0]);
+const selectedAddons = computed(() => addonOptions.filter((option) => selectedAddonKeys.value.includes(option.key)));
+
+const resetModifierSelections = () => {
+    selectedSizeKey.value = sizeOptions[0].key;
+    selectedSugarKey.value = sugarOptions[3].key;
+    selectedIceKey.value = iceOptions[2].key;
+    selectedAddonKeys.value = [];
+};
+
+const openModifierModal = (product: Product) => {
+    resetModifierSelections();
+    activeProductForModifiers.value = product;
+};
+
+const closeModifierModal = () => {
+    activeProductForModifiers.value = null;
+};
+
+const cartItemKeyFromSelections = (productId: number) => {
+    const addonSegment = [...selectedAddonKeys.value].sort().join('-') || 'no-addon';
+    return `${productId}_${selectedSizeKey.value}_${selectedSugarKey.value}_${selectedIceKey.value}_${addonSegment}`;
+};
+
+const pushOrIncrementCart = (item: CartItem) => {
+    const existingItem = cart.value.find((entry) => entry.key === item.key);
 
     if (existingItem) {
         existingItem.quantity += 1;
         return;
     }
 
-    cart.value.push({
-        id: product.id,
+    cart.value.push(item);
+};
+
+const addToCart = (product: Product) => {
+    if (product.modifiers.length > 0) {
+        openModifierModal(product);
+        return;
+    }
+
+    pushOrIncrementCart({
+        key: `${product.id}_default`,
+        product_id: product.id,
         name: product.name,
         base_price_usd: product.base_price_usd,
+        modifier_adjustment_usd: 0,
+        selected_options: [],
         quantity: 1,
     });
 };
 
-const incrementQuantity = (itemId: number) => {
-    const item = cart.value.find((entry) => entry.id === itemId);
+const addCustomizedProductToCart = () => {
+    if (!activeProductForModifiers.value) {
+        return;
+    }
+
+    const product = activeProductForModifiers.value;
+    const selectedOptions = [selectedSize.value.label, selectedSugar.value.label, selectedIce.value.label, ...selectedAddons.value.map((addon) => addon.label)];
+    const adjustment = selectedSize.value.priceAdjustmentUsd + selectedSugar.value.priceAdjustmentUsd + selectedIce.value.priceAdjustmentUsd + selectedAddons.value.reduce((sum, addon) => sum + addon.priceAdjustmentUsd, 0);
+
+    pushOrIncrementCart({
+        key: cartItemKeyFromSelections(product.id),
+        product_id: product.id,
+        name: product.name,
+        base_price_usd: product.base_price_usd,
+        modifier_adjustment_usd: adjustment,
+        selected_options: selectedOptions,
+        quantity: 1,
+    });
+
+    closeModifierModal();
+};
+
+const incrementQuantity = (itemKey: string) => {
+    const item = cart.value.find((entry) => entry.key === itemKey);
 
     if (item) {
         item.quantity += 1;
     }
 };
 
-const decrementQuantity = (itemId: number) => {
-    const item = cart.value.find((entry) => entry.id === itemId);
+const decrementQuantity = (itemKey: string) => {
+    const item = cart.value.find((entry) => entry.key === itemKey);
 
     if (!item) {
         return;
     }
 
     if (item.quantity <= 1) {
-        cart.value = cart.value.filter((entry) => entry.id !== itemId);
+        cart.value = cart.value.filter((entry) => entry.key !== itemKey);
         return;
     }
 
     item.quantity -= 1;
 };
 
-const removeItem = (itemId: number) => {
-    cart.value = cart.value.filter((item) => item.id !== itemId);
+const removeItem = (itemKey: string) => {
+    cart.value = cart.value.filter((item) => item.key !== itemKey);
 };
 
-const itemSubtotalUsd = (item: CartItem) => Number(item.base_price_usd) * item.quantity;
+const itemUnitTotalUsd = (item: CartItem) => Number(item.base_price_usd) + item.modifier_adjustment_usd;
+const itemSubtotalUsd = (item: CartItem) => itemUnitTotalUsd(item) * item.quantity;
 
 const totalUsd = computed(() => cart.value.reduce((sum, item) => sum + itemSubtotalUsd(item), 0));
 const totalKhr = computed(() => Math.round(totalUsd.value * props.exchangeRate));
+const modalItemTotalUsd = computed(() => {
+    if (!activeProductForModifiers.value) {
+        return 0;
+    }
+
+    return (
+        Number(activeProductForModifiers.value.base_price_usd) +
+        selectedSize.value.priceAdjustmentUsd +
+        selectedSugar.value.priceAdjustmentUsd +
+        selectedIce.value.priceAdjustmentUsd +
+        selectedAddons.value.reduce((sum, addon) => sum + addon.priceAdjustmentUsd, 0)
+    );
+});
 
 const formatUsd = (value: number | string) => `$${Number(value).toFixed(2)}`;
 const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(value);
@@ -155,16 +269,17 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
 
                 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
                     <TransitionGroup name="cart" tag="div" class="space-y-3">
-                        <article v-for="item in cart" :key="item.id" class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                        <article v-for="item in cart" :key="item.key" class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <h3 class="text-sm font-semibold text-slate-900">{{ item.name }}</h3>
+                                    <p v-if="item.selected_options.length" class="mt-1 text-xs text-slate-500">{{ item.selected_options.join(', ') }}</p>
                                     <p class="mt-1 text-sm font-medium text-emerald-700">{{ formatUsd(itemSubtotalUsd(item)) }}</p>
                                 </div>
                                 <button
                                     type="button"
                                     class="rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                                    @click="removeItem(item.id)"
+                                    @click="removeItem(item.key)"
                                 >
                                     <Trash2 class="h-4 w-4" />
                                 </button>
@@ -174,7 +289,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                                 <button
                                     type="button"
                                     class="flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 bg-white text-base font-bold text-slate-700 transition hover:bg-slate-100"
-                                    @click="decrementQuantity(item.id)"
+                                    @click="decrementQuantity(item.key)"
                                 >
                                     -
                                 </button>
@@ -182,7 +297,7 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                                 <button
                                     type="button"
                                     class="flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 bg-white text-base font-bold text-slate-700 transition hover:bg-slate-100"
-                                    @click="incrementQuantity(item.id)"
+                                    @click="incrementQuantity(item.key)"
                                 >
                                     +
                                 </button>
@@ -216,6 +331,102 @@ const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(v
                     </button>
                 </footer>
             </aside>
+        </div>
+
+        <div v-if="activeProductForModifiers" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
+            <div class="flex h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+                <header class="border-b border-slate-200 px-5 py-4">
+                    <h2 class="text-lg font-bold text-slate-900">{{ activeProductForModifiers.name }}</h2>
+                    <p class="mt-1 text-sm text-slate-500">Choose drink options before adding to cart.</p>
+                </header>
+
+                <div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-900">Size</h3>
+                        <div class="mt-3 grid grid-cols-2 gap-2">
+                            <label
+                                v-for="option in sizeOptions"
+                                :key="option.key"
+                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                                :class="selectedSizeKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                            >
+                                <span>{{ option.label }}</span>
+                                <span class="text-xs text-slate-500">{{ option.priceAdjustmentUsd ? `+${formatUsd(option.priceAdjustmentUsd)}` : '+$0.00' }}</span>
+                                <input v-model="selectedSizeKey" class="sr-only" type="radio" name="size" :value="option.key" />
+                            </label>
+                        </div>
+                    </section>
+
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-900">Sugar Level</h3>
+                        <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            <label
+                                v-for="option in sugarOptions"
+                                :key="option.key"
+                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm"
+                                :class="selectedSugarKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                            >
+                                {{ option.label }}
+                                <input v-model="selectedSugarKey" class="sr-only" type="radio" name="sugar" :value="option.key" />
+                            </label>
+                        </div>
+                    </section>
+
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-900">Ice Level</h3>
+                        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <label
+                                v-for="option in iceOptions"
+                                :key="option.key"
+                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm"
+                                :class="selectedIceKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                            >
+                                {{ option.label }}
+                                <input v-model="selectedIceKey" class="sr-only" type="radio" name="ice" :value="option.key" />
+                            </label>
+                        </div>
+                    </section>
+
+                    <section>
+                        <h3 class="text-sm font-semibold text-slate-900">Add-ons</h3>
+                        <div class="mt-3 space-y-2">
+                            <label
+                                v-for="option in addonOptions"
+                                :key="option.key"
+                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                                :class="selectedAddonKeys.includes(option.key) ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                            >
+                                <span>{{ option.label }}</span>
+                                <span class="font-medium text-slate-700">+{{ formatUsd(option.priceAdjustmentUsd) }}</span>
+                                <input v-model="selectedAddonKeys" class="sr-only" type="checkbox" :value="option.key" />
+                            </label>
+                        </div>
+                    </section>
+                </div>
+
+                <footer class="border-t border-slate-200 bg-white p-4">
+                    <div class="mb-3 flex items-center justify-between">
+                        <span class="text-sm text-slate-500">This item total</span>
+                        <span class="text-lg font-bold text-emerald-700">{{ formatUsd(modalItemTotalUsd) }}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                            @click="closeModifierModal"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                            @click="addCustomizedProductToCart"
+                        >
+                            Add to Cart
+                        </button>
+                    </div>
+                </footer>
+            </div>
         </div>
     </div>
 </template>

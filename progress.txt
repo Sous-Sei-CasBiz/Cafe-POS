@@ -24,6 +24,11 @@ Completed Work
 - Added reactive cart sidebar rows with item quantity controls, subtotal display, and remove action.
 - Implemented real-time dual currency totals (`totalUsd`, `totalKhr`) using exchange rate conversion and KHR rounding.
 - Updated checkout summary panel with live totals and disabled "Proceed to Payment" action placeholder.
+- Implemented interactive POS modifier modal triggered for products with modifiers.
+- Added custom single-choice options for Size, Sugar Level (0/20/30/50/70/100), and Ice Level, plus multi-select add-ons.
+- Added real-time per-item customization total in modal and clean cancel/add actions.
+- Upgraded cart line identity to unique keys based on product + selected options to merge only identical customizations.
+- Rendered selected option summaries under each cart item for cashier verification.
 
 Next Task
-- Build modifier selection workflow (size/sweetness/etc.) before cart insertion, then persist selected modifiers into cart line items and recalculate subtotals.
+- Build payment flow foundation: payment method selection (Cash/KHQR), tendered amount input, and live change calculation in USD/KHR.
