@@ -50,6 +50,10 @@ Completed Work
 - Refined POS checkout redirect/callback pipeline for Inertia: order store now redirects via route response and cash/KHQR submit includes explicit success/error handlers.
 - Verified checkout success flow clears cart state, closes payment modal, and surfaces user feedback after completion.
 - Added 5-second Inertia partial reload polling to Barista KDS using `router.reload({ only: ['orders'], preserveScroll: true })` for silent background order sync.
+- Added Daily Sales Dashboard and shift reporting backend with `Admin/ReportController@index` aggregating today's completed order metrics.
+- Built dashboard view with Cash USD/KHR drawer cards, KHQR volume metrics, total order count, transactions table, and top-selling drinks leaderboard with horizontal bar indicators.
+- All sales data is computed live from the existing `orders` and `order_items` tables — no new migrations required.
 
 Next Task
-- Implement read-only Order History/Audit view for completed orders with search, filters, and printable receipt modal.
+- Implement order level row-level actions: view full receipt, print or refund from the dashboard.
+- Remaining for deployment: add proper KHQR/Bakong live integration, receipt printing, and user permission gating on admin routes.

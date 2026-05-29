@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\MenuController;
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\BaristaController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\POSController;
@@ -18,6 +19,10 @@ Route::get('dashboard', function () {
 Route::get('/admin/menu', [MenuController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('admin.menu.index');
+
+Route::get('/admin/reports', [ReportController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('admin.reports.index');
 
 Route::get('/pos', [POSController::class, 'index'])
     ->middleware(['auth', 'verified'])
