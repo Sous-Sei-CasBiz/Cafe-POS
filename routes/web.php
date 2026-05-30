@@ -41,6 +41,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::get('/pickup', [PickupController::class, 'index'])->name('pickup.index');
+Route::get('/pos-display', function () {
+    return \Inertia\Inertia::render('Customer/POSDisplay');
+})->name('pos.display');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

@@ -2,7 +2,7 @@
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 interface Modifier {
@@ -76,6 +76,64 @@ const receiptData = ref<{
     orderRef: string;
 } | null>(null);
 
+const posChannel = new BroadcastChannel('pos_sync');
+
+const broadcastState = (data: Record<string, unknown>) => {
+    try {
+        posChannel.postMessage(data);
+    } catch {
+        // BroadcastChannel not available — silently skip
+    }
+};
+
+watch(cart, () => {
+    broadcastState({
+        type: 'cart',
+        cartItems: cart.value.map(item => ({
+            name: item.name,
+            quantity: item.quantity,
+            options: item.selected_options,
+            unitPrice: itemUnitTotalUsd(item),
+            subtotal: itemSubtotalUsd(item),
+        })),
+        totalUsd: totalUsd.value,
+        totalKhr: totalKhr.value,
+        isPaying: false,
+        activeKhqrCode: null,
+        completedOrderNumber: null,
+    });
+}, { deep: true });
+
+watch(showPaymentModal, (isOpen) => {
+    if (isOpen) {
+        broadcastState({
+            type: 'payment',
+            cartItems: cart.value.map(item => ({
+                name: item.name,
+                quantity: item.quantity,
+                options: item.selected_options,
+                unitPrice: itemUnitTotalUsd(item),
+                subtotal: itemSubtotalUsd(item),
+            })),
+            totalUsd: totalUsd.value,
+            totalKhr: totalKhr.value,
+            isPaying: true,
+            activeKhqrCode: paymentMethod.value === 'khqr' ? khqrPayload.value : null,
+            completedOrderNumber: null,
+        });
+    } else {
+        broadcastState({
+            type: 'idle',
+            cartItems: [],
+            totalUsd: 0,
+            totalKhr: 0,
+            isPaying: false,
+            activeKhqrCode: null,
+            completedOrderNumber: null,
+        });
+    }
+});
+
 const handleOnline = () => { isOffline.value = false; };
 const handleOffline = () => { isOffline.value = true; };
 
@@ -87,6 +145,7 @@ onMounted(() => {
 onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
+    posChannel.close();
 });
 
 const singleChoiceGroupNames = new Set(['Size', 'Sweetness Level', 'Ice Level']);
@@ -376,11 +435,22 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         },
         {
             onSuccess: () => {
+                const orderNumber = page.props.flash?.orderId ?? receiptData.value?.orderRef ?? '';
+                broadcastState({
+                    type: 'success',
+                    cartItems: [],
+                    totalUsd: 0,
+                    totalKhr: 0,
+                    isPaying: false,
+                    activeKhqrCode: null,
+                    completedOrderNumber: String(orderNumber),
+                });
                 // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();
                 receiptData.value = null;
-                localSuccessMessage.value = page.props.flash?.success ?? 'Order Completed Successfully';
+                const displayMsg = orderNumber ? `Order #${orderNumber} Sent to Customer Display` : 'Order Completed Successfully';
+                localSuccessMessage.value = displayMsg;
                 setTimeout(() => {
                     localSuccessMessage.value = '';
                 }, 2500);

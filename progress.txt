@@ -103,3 +103,10 @@ All primary scope milestones are Successfully Completed and Verified.
 - Built `Customer/Pickup.vue` digital signage: full-screen dark theme with 50/50 split — left shows preparing orders in grid, right shows ready orders in pulsing green. 5-second Inertia polling.
 - Added public `/pickup` route and `/orders/{order}/handover` route.
 - Committed with message: `Feature: Implement customer-facing digital signage pickup display system`.
+- Added BroadcastChannel (`pos_sync`) to POS/Index.vue: broadcasts cart state, payment state (with KHQR code), and completion events to the customer display.
+- Added `watch` on `cart` to broadcast itemized breakdown with live USD/KHR totals; `watch` on `showPaymentModal` to broadcast payment state with KHQR payload.
+- Created public `/pos-display` route returning `Customer/POSDisplay` Inertia page.
+- Built `Customer/POSDisplay.vue` with 3 states: idle (split-screen cafe promo + cart), payment (KHQR QR or cash total), and success (celebratory screen with order number).
+- Added cashier-side visual confirmation "Order #[NUMBER] Sent to Customer Display" in `onSuccess` callback.
+- Passed real DB `orderId` from `OrderController@store` via flash for accurate order number broadcast.
+- Committed with message: `Feature: Add real-time customer-facing register display via BroadcastChannel sync`.

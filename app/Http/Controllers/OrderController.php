@@ -32,7 +32,8 @@ class OrderController extends Controller
             return to_route('pos.index')->withErrors(['checkout' => 'No user exists to assign the order.']);
         }
 
-        DB::transaction(function () use ($validated, $userId) {
+        $orderId = null;
+        DB::transaction(function () use ($validated, $userId, &$orderId) {
             $order = Order::query()->create([
                 'user_id' => $userId,
                 'total_usd' => $validated['total_usd'],
@@ -41,6 +42,8 @@ class OrderController extends Controller
                 'payment_method' => $validated['payment_method'],
                 'status' => 'preparing',
             ]);
+
+            $orderId = $order->id;
 
             foreach ($validated['cart'] as $item) {
                 $unitPrice = (float) $item['base_price_usd'] + (float) ($item['modifier_adjustment_usd'] ?? 0);
@@ -57,7 +60,7 @@ class OrderController extends Controller
             }
         });
 
-        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue');
+        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue')->with('orderId', $orderId);
     }
 
     public function complete(Order $order): RedirectResponse
