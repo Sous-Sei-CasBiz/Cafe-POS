@@ -28,6 +28,8 @@ const props = defineProps<{
 const now = ref(Date.now());
 const selectedOrderId = ref<number | null>(null);
 const completingOrderId = ref<number | null>(null);
+const lastBumpedOrderId = ref<number | null>(null);
+let undoTimeoutId: number | undefined;
 
 const selectedOrder = computed(() => {
     if (selectedOrderId.value === null) return null;
@@ -60,6 +62,54 @@ const modifierBadgeClass = (modifier: string) => {
     return 'bg-slate-100 text-slate-700 border-slate-200';
 };
 
+const playChime = () => {
+    try {
+        const ctx = new AudioContext();
+        const nowTime = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.value = 880;
+        gain1.gain.setValueAtTime(0.3, nowTime);
+        gain1.gain.exponentialRampToValueAtTime(0.001, nowTime + 0.4);
+        osc1.connect(gain1).connect(ctx.destination);
+        osc1.start(nowTime);
+        osc1.stop(nowTime + 0.4);
+
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.value = 1320;
+        gain2.gain.setValueAtTime(0.2, nowTime + 0.15);
+        gain2.gain.exponentialRampToValueAtTime(0.001, nowTime + 0.55);
+        osc2.connect(gain2).connect(ctx.destination);
+        osc2.start(nowTime + 0.15);
+        osc2.stop(nowTime + 0.55);
+    } catch {
+        // Audio not available — silently skip
+    }
+};
+
+const clearUndo = () => {
+    lastBumpedOrderId.value = null;
+    if (undoTimeoutId) {
+        window.clearTimeout(undoTimeoutId);
+        undoTimeoutId = undefined;
+    }
+};
+
+const restoreOrder = () => {
+    const id = lastBumpedOrderId.value;
+    if (!id) return;
+    clearUndo();
+    router.patch(route('orders.restore', id), undefined, {
+        preserveScroll: true,
+        onSuccess: () => {
+            selectedOrderId.value = id;
+        },
+    });
+};
+
 const completeOrder = () => {
     if (!selectedOrder.value || completingOrderId.value) return;
     const orderId = selectedOrder.value.id;
@@ -68,6 +118,10 @@ const completeOrder = () => {
     router.patch(route('orders.complete', orderId), undefined, {
         preserveScroll: true,
         onSuccess: () => {
+            lastBumpedOrderId.value = orderId;
+            undoTimeoutId = window.setTimeout(() => {
+                clearUndo();
+            }, 10000);
             if (props.orders.length > 0) {
                 selectedOrderId.value = props.orders[0].id;
             } else {
@@ -107,7 +161,10 @@ onUnmounted(() => {
 
 watch(
     () => props.orders,
-    (newOrders) => {
+    (newOrders, oldOrders) => {
+        if (newOrders.length > oldOrders.length) {
+            playChime();
+        }
         if (selectedOrderId.value !== null && !newOrders.find(o => o.id === selectedOrderId.value)) {
             selectedOrderId.value = newOrders.length > 0 ? newOrders[0].id : null;
         }
@@ -128,6 +185,19 @@ watch(
                     <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">
                         {{ queueCount }} active
                     </span>
+                </div>
+                <div
+                    v-if="lastBumpedOrderId !== null"
+                    class="mt-3 flex items-center justify-between rounded-lg bg-slate-800 px-4 py-2.5 text-sm text-white shadow-md"
+                >
+                    <span class="font-medium">Order bumped.</span>
+                    <button
+                        type="button"
+                        class="rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:scale-95"
+                        @click="restoreOrder"
+                    >
+                        Undo
+                    </button>
                 </div>
             </header>
 

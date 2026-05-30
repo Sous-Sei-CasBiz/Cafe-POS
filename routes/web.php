@@ -35,6 +35,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
     Route::patch('/orders/{order}/complete', [OrderController::class, 'complete'])->name('orders.complete');
+    Route::patch('/orders/{order}/restore', [OrderController::class, 'restore'])->name('orders.restore');
 });
 
 require __DIR__.'/settings.php';

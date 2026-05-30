@@ -29,7 +29,7 @@ class OrderController extends Controller
         $userId = $request->user()?->id ?? User::query()->value('id');
 
         if (! $userId) {
-            return back()->withErrors(['checkout' => 'No user exists to assign the order.']);
+            return to_route('pos.index')->withErrors(['checkout' => 'No user exists to assign the order.']);
         }
 
         DB::transaction(function () use ($validated, $userId) {
@@ -57,7 +57,7 @@ class OrderController extends Controller
             }
         });
 
-        return back()->with('success', 'Order Submitted to Barista Queue');
+        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue');
     }
 
     public function complete(Order $order): RedirectResponse
@@ -67,5 +67,14 @@ class OrderController extends Controller
         ]);
 
         return back()->with('success', 'Order marked as completed.');
+    }
+
+    public function restore(Order $order): RedirectResponse
+    {
+        $order->update([
+            'status' => 'preparing',
+        ]);
+
+        return back()->with('success', 'Order restored to preparing.');
     }
 }

@@ -88,3 +88,9 @@ All primary scope milestones are Successfully Completed and Verified.
 - Added `navigator.onLine` check in `onFinish` to detect hard network disconnects during submission and preserve cart.
 - Disabled all checkout buttons (Proceed to Payment, Complete Order, KHQR Simulate) when offline with contextual messaging.
 - Committed with message: `Fix: Implement strict offline network detection and form submission error boundaries`.
+- Added Web Audio API synthesized two-tone chime to Barista KDS that fires on new order arrival via watch on orders.length.
+- Added `lastBumpedOrderId` ref captured on completion success, with a dark undo banner in sidebar header showing "Order bumped. [Undo]" and a 10-second auto-clear timeout.
+- Added `restoreOrder` function that sends a PATCH to `/orders/{id}/restore` to flip status back to `preparing` and auto-selects the restored order.
+- Added `OrderController@restore` method on backend for status rollback.
+- Added `routes/web.php` entry for `orders.restore` named route.
+- Committed with message: `Feature: Add kitchen audio alerts and an instant undo/recall action to Barista KDS`.
