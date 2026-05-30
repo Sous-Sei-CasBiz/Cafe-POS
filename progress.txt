@@ -110,3 +110,10 @@ All primary scope milestones are Successfully Completed and Verified.
 - Added cashier-side visual confirmation "Order #[NUMBER] Sent to Customer Display" in `onSuccess` callback.
 - Passed real DB `orderId` from `OrderController@store` via flash for accurate order number broadcast.
 - Committed with message: `Feature: Add real-time customer-facing register display via BroadcastChannel sync`.
+- Replaced separate watches with a single unified `watch([cart, showPaymentModal, activeKhqrCode, currentOrderNumber], ..., { deep: true })` on the cashier side for deep reactivity.
+- Added `activeKhqrCode` computed (derived from `showPaymentModal` + `paymentMethod`) and `currentOrderNumber` ref for clean state tracking.
+- `broadcastState()` now auto-clears `currentOrderNumber` when a new cart begins, preventing stale success state bleed.
+- Added `REQUEST_INITIAL_STATE` handshake: cashier's `posChannel.onmessage` replies instantly on request; POSDisplay sends this message on mount to sync late-opening tabs.
+- Added `console.log('Received broadcast data:', event.data)` in POSDisplay for DevTools debugging.
+- POSDisplay properly maps raw `CartItem[]` into display-friendly format with computed unitPrice/subtotal.
+- Committed with message: `Fix: Implement deep state watching and synchronization handshake for customer POS display`.

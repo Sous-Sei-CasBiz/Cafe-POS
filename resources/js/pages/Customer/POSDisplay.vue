@@ -49,10 +49,63 @@ onMounted(() => {
 
     try {
         channel = new BroadcastChannel('pos_sync');
+
+        channel.postMessage({ type: 'REQUEST_INITIAL_STATE' });
+
         channel.onmessage = (event) => {
-            const data = event.data as DisplayState;
-            if (data && data.type) {
-                state.value = data;
+            const data = event.data;
+            console.log('Received broadcast data:', event.data);
+
+            if (data?.type === 'STATE_UPDATE') {
+                const cartItems = (data.cart ?? []).map((item: Record<string, unknown>) => ({
+                    name: item.name as string,
+                    quantity: item.quantity as number,
+                    options: (item.selected_options ?? []) as string[],
+                    unitPrice: Number(item.base_price_usd) + Number(item.modifier_adjustment_usd ?? 0),
+                    subtotal: (Number(item.base_price_usd) + Number(item.modifier_adjustment_usd ?? 0)) * (item.quantity as number),
+                }));
+
+                if (data.completedOrderNumber) {
+                    state.value = {
+                        type: 'success',
+                        cartItems: [],
+                        totalUsd: 0,
+                        totalKhr: 0,
+                        isPaying: false,
+                        activeKhqrCode: null,
+                        completedOrderNumber: String(data.completedOrderNumber),
+                    };
+                } else if (data.isPaying) {
+                    state.value = {
+                        type: 'payment',
+                        cartItems,
+                        totalUsd: Number(data.totalUsd),
+                        totalKhr: Number(data.totalKhr),
+                        isPaying: true,
+                        activeKhqrCode: data.activeKhqrCode ? String(data.activeKhqrCode) : null,
+                        completedOrderNumber: null,
+                    };
+                } else if (cartItems.length > 0) {
+                    state.value = {
+                        type: 'cart',
+                        cartItems,
+                        totalUsd: Number(data.totalUsd),
+                        totalKhr: Number(data.totalKhr),
+                        isPaying: false,
+                        activeKhqrCode: null,
+                        completedOrderNumber: null,
+                    };
+                } else {
+                    state.value = {
+                        type: 'idle',
+                        cartItems: [],
+                        totalUsd: 0,
+                        totalKhr: 0,
+                        isPaying: false,
+                        activeKhqrCode: null,
+                        completedOrderNumber: null,
+                    };
+                }
             }
         };
     } catch {

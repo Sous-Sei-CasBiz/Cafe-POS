@@ -76,63 +76,40 @@ const receiptData = ref<{
     orderRef: string;
 } | null>(null);
 
+const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayload.value : null);
+const currentOrderNumber = ref<string | null>(null);
+
 const posChannel = new BroadcastChannel('pos_sync');
 
-const broadcastState = (data: Record<string, unknown>) => {
+const broadcastState = () => {
+    if (currentOrderNumber.value && cart.value.length > 0) {
+        currentOrderNumber.value = null;
+    }
+    const payload = {
+        type: 'STATE_UPDATE',
+        cart: cart.value,
+        totalUsd: totalUsd.value,
+        totalKhr: totalKhr.value,
+        isPaying: showPaymentModal.value,
+        activeKhqrCode: activeKhqrCode.value,
+        completedOrderNumber: currentOrderNumber.value,
+    };
     try {
-        posChannel.postMessage(data);
+        posChannel.postMessage(payload);
     } catch {
         // BroadcastChannel not available — silently skip
     }
 };
 
-watch(cart, () => {
-    broadcastState({
-        type: 'cart',
-        cartItems: cart.value.map(item => ({
-            name: item.name,
-            quantity: item.quantity,
-            options: item.selected_options,
-            unitPrice: itemUnitTotalUsd(item),
-            subtotal: itemSubtotalUsd(item),
-        })),
-        totalUsd: totalUsd.value,
-        totalKhr: totalKhr.value,
-        isPaying: false,
-        activeKhqrCode: null,
-        completedOrderNumber: null,
-    });
+watch([cart, showPaymentModal, activeKhqrCode, currentOrderNumber], () => {
+    broadcastState();
 }, { deep: true });
 
-watch(showPaymentModal, (isOpen) => {
-    if (isOpen) {
-        broadcastState({
-            type: 'payment',
-            cartItems: cart.value.map(item => ({
-                name: item.name,
-                quantity: item.quantity,
-                options: item.selected_options,
-                unitPrice: itemUnitTotalUsd(item),
-                subtotal: itemSubtotalUsd(item),
-            })),
-            totalUsd: totalUsd.value,
-            totalKhr: totalKhr.value,
-            isPaying: true,
-            activeKhqrCode: paymentMethod.value === 'khqr' ? khqrPayload.value : null,
-            completedOrderNumber: null,
-        });
-    } else {
-        broadcastState({
-            type: 'idle',
-            cartItems: [],
-            totalUsd: 0,
-            totalKhr: 0,
-            isPaying: false,
-            activeKhqrCode: null,
-            completedOrderNumber: null,
-        });
+posChannel.onmessage = (event) => {
+    if (event.data?.type === 'REQUEST_INITIAL_STATE') {
+        broadcastState();
     }
-});
+};
 
 const handleOnline = () => { isOffline.value = false; };
 const handleOffline = () => { isOffline.value = true; };
@@ -436,15 +413,8 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         {
             onSuccess: () => {
                 const orderNumber = page.props.flash?.orderId ?? receiptData.value?.orderRef ?? '';
-                broadcastState({
-                    type: 'success',
-                    cartItems: [],
-                    totalUsd: 0,
-                    totalKhr: 0,
-                    isPaying: false,
-                    activeKhqrCode: null,
-                    completedOrderNumber: String(orderNumber),
-                });
+                currentOrderNumber.value = String(orderNumber);
+                broadcastState();
                 // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();
