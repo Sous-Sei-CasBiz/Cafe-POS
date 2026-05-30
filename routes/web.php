@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\MenuController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\BaristaController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PickupController;
 use App\Http\Controllers\POSController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -36,7 +37,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
     Route::patch('/orders/{order}/complete', [OrderController::class, 'complete'])->name('orders.complete');
     Route::patch('/orders/{order}/restore', [OrderController::class, 'restore'])->name('orders.restore');
+    Route::patch('/orders/{order}/handover', [OrderController::class, 'handover'])->name('orders.handover');
 });
+
+Route::get('/pickup', [PickupController::class, 'index'])->name('pickup.index');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

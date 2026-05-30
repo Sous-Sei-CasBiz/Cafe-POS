@@ -94,3 +94,12 @@ All primary scope milestones are Successfully Completed and Verified.
 - Added `OrderController@restore` method on backend for status rollback.
 - Added `routes/web.php` entry for `orders.restore` named route.
 - Committed with message: `Feature: Add kitchen audio alerts and an instant undo/recall action to Barista KDS`.
+- Extended order lifecycle to 3 states: `preparing` → `ready` → `completed`.
+- Modified `OrderController@complete` to flip status to `ready` (instead of `completed`).
+- Added `OrderController@handover` endpoint to mark `ready` → `completed`.
+- Updated BaristaController to fetch both `preparing` and `ready` orders.
+- Refactored KDS sidebar: preparing orders in main queue with "MARK AS READY" button; ready orders in separate section with "Handed Over" button.
+- Created `PickupController` with auto-archive: ready orders older than 2 minutes auto-transition to `completed`.
+- Built `Customer/Pickup.vue` digital signage: full-screen dark theme with 50/50 split — left shows preparing orders in grid, right shows ready orders in pulsing green. 5-second Inertia polling.
+- Added public `/pickup` route and `/orders/{order}/handover` route.
+- Committed with message: `Feature: Implement customer-facing digital signage pickup display system`.

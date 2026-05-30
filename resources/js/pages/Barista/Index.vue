@@ -17,7 +17,9 @@ interface OrderItem {
 interface Order {
     id: number;
     payment_method: 'cash' | 'khqr';
+    status: 'preparing' | 'ready';
     created_at: string;
+    updated_at: string;
     items: OrderItem[];
 }
 
@@ -37,6 +39,8 @@ const selectedOrder = computed(() => {
 });
 
 const queueCount = computed(() => props.orders.length);
+const preparingOrders = computed(() => props.orders.filter(o => o.status === 'preparing'));
+const readyOrders = computed(() => props.orders.filter(o => o.status === 'ready'));
 
 const itemCountFor = (order: Order) => order.items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -110,7 +114,7 @@ const restoreOrder = () => {
     });
 };
 
-const completeOrder = () => {
+const markAsReady = () => {
     if (!selectedOrder.value || completingOrderId.value) return;
     const orderId = selectedOrder.value.id;
     completingOrderId.value = orderId;
@@ -122,11 +126,25 @@ const completeOrder = () => {
             undoTimeoutId = window.setTimeout(() => {
                 clearUndo();
             }, 10000);
-            if (props.orders.length > 0) {
-                selectedOrderId.value = props.orders[0].id;
-            } else {
-                selectedOrderId.value = null;
-            }
+            const next = preparingOrders.value.find(o => o.id !== orderId);
+            selectedOrderId.value = next?.id ?? readyOrders.value[0]?.id ?? null;
+        },
+        onFinish: () => {
+            completingOrderId.value = null;
+        },
+    });
+};
+
+const handoverOrder = () => {
+    if (!selectedOrder.value || completingOrderId.value) return;
+    const orderId = selectedOrder.value.id;
+    completingOrderId.value = orderId;
+
+    router.patch(route('orders.handover', orderId), undefined, {
+        preserveScroll: true,
+        onSuccess: () => {
+            const next = readyOrders.value.find(o => o.id !== orderId);
+            selectedOrderId.value = next?.id ?? preparingOrders.value[0]?.id ?? null;
         },
         onFinish: () => {
             completingOrderId.value = null;
@@ -190,7 +208,7 @@ watch(
                     v-if="lastBumpedOrderId !== null"
                     class="mt-3 flex items-center justify-between rounded-lg bg-slate-800 px-4 py-2.5 text-sm text-white shadow-md"
                 >
-                    <span class="font-medium">Order bumped.</span>
+                    <span class="font-medium">Order marked as ready.</span>
                     <button
                         type="button"
                         class="rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:scale-95"
@@ -201,42 +219,74 @@ watch(
                 </div>
             </header>
 
-            <div v-if="orders.length" class="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-                <button
-                    v-for="order in orders"
-                    :key="order.id"
-                    type="button"
-                    class="w-full rounded-xl border-2 p-4 text-left shadow-sm transition hover:shadow-md"
-                    :class="
-                        selectedOrderId === order.id
-                            ? 'border-emerald-500 bg-emerald-50 shadow-md'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
-                    "
-                    @click="selectedOrderId = order.id"
-                >
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Order #{{ order.id }}</p>
-                            <p class="mt-0.5 text-2xl font-black text-slate-900">{{ itemCountFor(order) }} items</p>
-                        </div>
-                        <span
-                            class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold"
-                            :class="order.payment_method === 'khqr' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'"
+            <div class="flex-1 overflow-y-auto px-4 py-4">
+                <!-- Preparing Queue -->
+                <div v-if="preparingOrders.length">
+                    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Preparing</p>
+                    <div class="space-y-3">
+                        <button
+                            v-for="order in preparingOrders"
+                            :key="order.id"
+                            type="button"
+                            class="w-full rounded-xl border-2 p-4 text-left shadow-sm transition hover:shadow-md"
+                            :class="
+                                selectedOrderId === order.id
+                                    ? 'border-emerald-500 bg-emerald-50 shadow-md'
+                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                            "
+                            @click="selectedOrderId = order.id"
                         >
-                            {{ paymentLabel(order.payment_method) }}
-                        </span>
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Order #{{ order.id }}</p>
+                                    <p class="mt-0.5 text-2xl font-black text-slate-900">{{ itemCountFor(order) }} items</p>
+                                </div>
+                                <span
+                                    class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold"
+                                    :class="order.payment_method === 'khqr' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'"
+                                >
+                                    {{ paymentLabel(order.payment_method) }}
+                                </span>
+                            </div>
+                            <p class="mt-3 text-sm font-semibold text-slate-600">
+                                <span class="inline-block w-2 h-2 rounded-full mr-1.5" :class="minutesAgoCritical(order.created_at) ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'"></span>
+                                {{ elapsed(order.created_at) }}
+                            </p>
+                        </button>
                     </div>
-                    <p class="mt-3 text-sm font-semibold text-slate-600">
-                        <span class="inline-block w-2 h-2 rounded-full mr-1.5" :class="minutesAgoCritical(order.created_at) ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'"></span>
-                        {{ elapsed(order.created_at) }}
-                    </p>
-                </button>
-            </div>
+                </div>
 
-            <div v-else class="flex flex-1 items-center justify-center px-4">
-                <div class="text-center">
-                    <p class="text-lg font-bold text-slate-900">Queue is clear</p>
-                    <p class="mt-1 text-sm text-slate-500">No drinks are currently preparing.</p>
+                <!-- Ready for Pickup -->
+                <div v-if="readyOrders.length" class="mt-6">
+                    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.15em] text-emerald-600">Ready for Pickup</p>
+                    <div class="space-y-2">
+                        <div
+                            v-for="order in readyOrders"
+                            :key="'ready-'+order.id"
+                            class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3"
+                        >
+                            <div>
+                                <p class="text-sm font-bold text-emerald-900">Order #{{ order.id }}</p>
+                                <p class="text-xs text-emerald-700">{{ itemCountFor(order) }} items &middot; {{ paymentLabel(order.payment_method) }}</p>
+                            </div>
+                            <button
+                                type="button"
+                                class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 active:scale-95"
+                                :disabled="completingOrderId !== null"
+                                @click="selectedOrderId = order.id"
+                            >
+                                Handed Over
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-if="!orders.length" class="flex items-center justify-center h-full">
+                    <div class="text-center">
+                        <p class="text-lg font-bold text-slate-900">Queue is clear</p>
+                        <p class="mt-1 text-sm text-slate-500">No drinks are currently preparing.</p>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -304,6 +354,7 @@ watch(
                 <!-- Bottom Action Bar -->
                 <footer class="border-t border-slate-200 bg-white px-6 py-4">
                     <button
+                        v-if="selectedOrder.status === 'preparing'"
                         type="button"
                         :disabled="completingOrderId !== null"
                         class="w-full rounded-xl px-6 py-4 text-lg font-black tracking-wide text-white transition active:scale-[0.98]"
@@ -312,13 +363,31 @@ watch(
                                 ? 'cursor-not-allowed bg-slate-400'
                                 : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-xl'
                         "
-                        @click="completeOrder"
+                        @click="markAsReady"
                     >
                         <span v-if="completingOrderId !== null" class="inline-flex items-center gap-2">
                             <span class="h-5 w-5 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
                             UPDATING...
                         </span>
-                        <span v-else>MARK AS SERVED / BUMP</span>
+                        <span v-else>MARK AS READY</span>
+                    </button>
+                    <button
+                        v-else
+                        type="button"
+                        :disabled="completingOrderId !== null"
+                        class="w-full rounded-xl px-6 py-4 text-lg font-black tracking-wide text-white transition active:scale-[0.98]"
+                        :class="
+                            completingOrderId !== null
+                                ? 'cursor-not-allowed bg-slate-400'
+                                : 'bg-sky-700 hover:bg-sky-800 shadow-lg hover:shadow-xl'
+                        "
+                        @click="handoverOrder"
+                    >
+                        <span v-if="completingOrderId !== null" class="inline-flex items-center gap-2">
+                            <span class="h-5 w-5 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
+                            UPDATING...
+                        </span>
+                        <span v-else>HANDED OVER</span>
                     </button>
                 </footer>
             </div>

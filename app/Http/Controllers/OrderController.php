@@ -63,10 +63,19 @@ class OrderController extends Controller
     public function complete(Order $order): RedirectResponse
     {
         $order->update([
+            'status' => 'ready',
+        ]);
+
+        return back()->with('success', 'Order marked as ready.');
+    }
+
+    public function handover(Order $order): RedirectResponse
+    {
+        $order->update([
             'status' => 'completed',
         ]);
 
-        return back()->with('success', 'Order marked as completed.');
+        return back()->with('success', 'Order handed over.');
     }
 
     public function restore(Order $order): RedirectResponse

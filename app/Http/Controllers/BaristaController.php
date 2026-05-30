@@ -11,7 +11,7 @@ class BaristaController extends Controller
     public function index(): Response
     {
         $orders = Order::query()
-            ->where('status', 'preparing')
+            ->whereIn('status', ['preparing', 'ready'])
             ->with(['items.product'])
             ->orderBy('created_at', 'asc')
             ->get();
