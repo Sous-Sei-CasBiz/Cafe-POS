@@ -88,7 +88,7 @@ const broadcastState = () => {
         currentOrderNumber.value = null;
     }
     const payload = {
-        cart: cart.value || [],
+        cart: JSON.parse(JSON.stringify(cart.value || [])),
         isPaying: !!showPaymentModal.value,
         khqrData: activeKhqrCode.value || null,
         completedOrderNumber: currentOrderNumber.value || null,
