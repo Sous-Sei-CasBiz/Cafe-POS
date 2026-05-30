@@ -376,7 +376,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         },
         {
             onSuccess: () => {
-                printReceipt();
+                // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();
                 receiptData.value = null;
