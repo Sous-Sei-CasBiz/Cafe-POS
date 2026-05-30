@@ -117,3 +117,11 @@ All primary scope milestones are Successfully Completed and Verified.
 - Added `console.log('Received broadcast data:', event.data)` in POSDisplay for DevTools debugging.
 - POSDisplay properly maps raw `CartItem[]` into display-friendly format with computed unitPrice/subtotal.
 - Committed with message: `Fix: Implement deep state watching and synchronization handshake for customer POS display`.
+- Standardized channel name to `pos_display_channel` in both cashier and customer views with console.log initialization.
+- Simplified cashier broadcast payload to `{ cart, isPaying, khqrData, completedOrderNumber }` with console.log on each send.
+- Added `immediate: true` to the deep watch so state broadcasts on initial render.
+- Rewrote POSDisplay with simple refs (`cart`, `isPaying`, `khqrData`, `completedOrderNumber`) replacing complex `DisplayState` object.
+- Replaced `onUnmounted` with `onBeforeUnmount` for cleaner channel lifecycle.
+- Added 200ms `setTimeout` handshake delay on POSDisplay mount to ensure channel is ready before requesting initial state.
+- Updated template to derive display state from simple refs (success → payment → cart/idle).
+- Committed with message: `Fix: Standardize dynamic broadcast channel identifiers and layout trackers`.

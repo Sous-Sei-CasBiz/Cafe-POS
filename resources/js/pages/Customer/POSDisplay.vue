@@ -1,35 +1,30 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { formatKhr, formatUsd } from '@/lib/format';
 
-interface CartItem {
-    name: string;
-    quantity: number;
-    options: string[];
-    unitPrice: number;
-    subtotal: number;
-}
+const cart = ref<any[]>([]);
+const isPaying = ref(false);
+const khqrData = ref<string | null>(null);
+const completedOrderNumber = ref<string | null>(null);
 
-interface DisplayState {
-    type: 'idle' | 'cart' | 'payment' | 'success';
-    cartItems: CartItem[];
-    totalUsd: number;
-    totalKhr: number;
-    isPaying: boolean;
-    activeKhqrCode: string | null;
-    completedOrderNumber: string | null;
-}
+const displayItems = computed(() =>
+    cart.value.map((item: any) => ({
+        name: item.name,
+        quantity: item.quantity,
+        options: item.selected_options || [],
+        unitPrice: Number(item.base_price_usd) + Number(item.modifier_adjustment_usd || 0),
+        subtotal: (Number(item.base_price_usd) + Number(item.modifier_adjustment_usd || 0)) * (item.quantity || 0),
+    })),
+);
 
-const state = ref<DisplayState>({
-    type: 'idle',
-    cartItems: [],
-    totalUsd: 0,
-    totalKhr: 0,
-    isPaying: false,
-    activeKhqrCode: null,
-    completedOrderNumber: null,
-});
+const totalUsd = computed(() =>
+    displayItems.value.reduce((sum: number, item: any) => sum + item.subtotal, 0),
+);
+
+const totalKhr = computed(() =>
+    Math.round(totalUsd.value * 4100),
+);
 
 const promoIndex = ref(0);
 let promoInterval: number | undefined;
@@ -40,82 +35,36 @@ const promos = [
     { title: 'Premium Tea Selection', subtitle: 'Finest leaves from Cambodia' },
 ];
 
-let channel: BroadcastChannel | null = null;
+const channelName = 'pos_display_channel';
+let posChannel: BroadcastChannel | null = null;
 
 onMounted(() => {
     promoInterval = window.setInterval(() => {
         promoIndex.value = (promoIndex.value + 1) % promos.length;
     }, 4000);
 
-    try {
-        channel = new BroadcastChannel('pos_sync');
+    posChannel = new BroadcastChannel(channelName);
+    console.log('Customer Display Channel Initialized:', channelName);
 
-        channel.postMessage({ type: 'REQUEST_INITIAL_STATE' });
+    posChannel.onmessage = (event) => {
+        console.log('Customer Display received data package:', event.data);
+        if (event.data) {
+            cart.value = event.data.cart || [];
+            isPaying.value = event.data.isPaying || false;
+            khqrData.value = event.data.khqrData || null;
+            completedOrderNumber.value = event.data.completedOrderNumber || null;
+        }
+    };
 
-        channel.onmessage = (event) => {
-            const data = event.data;
-            console.log('Received broadcast data:', event.data);
-
-            if (data?.type === 'STATE_UPDATE') {
-                const cartItems = (data.cart ?? []).map((item: Record<string, unknown>) => ({
-                    name: item.name as string,
-                    quantity: item.quantity as number,
-                    options: (item.selected_options ?? []) as string[],
-                    unitPrice: Number(item.base_price_usd) + Number(item.modifier_adjustment_usd ?? 0),
-                    subtotal: (Number(item.base_price_usd) + Number(item.modifier_adjustment_usd ?? 0)) * (item.quantity as number),
-                }));
-
-                if (data.completedOrderNumber) {
-                    state.value = {
-                        type: 'success',
-                        cartItems: [],
-                        totalUsd: 0,
-                        totalKhr: 0,
-                        isPaying: false,
-                        activeKhqrCode: null,
-                        completedOrderNumber: String(data.completedOrderNumber),
-                    };
-                } else if (data.isPaying) {
-                    state.value = {
-                        type: 'payment',
-                        cartItems,
-                        totalUsd: Number(data.totalUsd),
-                        totalKhr: Number(data.totalKhr),
-                        isPaying: true,
-                        activeKhqrCode: data.activeKhqrCode ? String(data.activeKhqrCode) : null,
-                        completedOrderNumber: null,
-                    };
-                } else if (cartItems.length > 0) {
-                    state.value = {
-                        type: 'cart',
-                        cartItems,
-                        totalUsd: Number(data.totalUsd),
-                        totalKhr: Number(data.totalKhr),
-                        isPaying: false,
-                        activeKhqrCode: null,
-                        completedOrderNumber: null,
-                    };
-                } else {
-                    state.value = {
-                        type: 'idle',
-                        cartItems: [],
-                        totalUsd: 0,
-                        totalKhr: 0,
-                        isPaying: false,
-                        activeKhqrCode: null,
-                        completedOrderNumber: null,
-                    };
-                }
-            }
-        };
-    } catch {
-        // BroadcastChannel not available
-    }
+    setTimeout(() => {
+        console.log('Sending handshake request to Cashier POS...');
+        posChannel!.postMessage({ type: 'REQUEST_INITIAL_STATE' });
+    }, 200);
 });
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
     if (promoInterval) window.clearInterval(promoInterval);
-    if (channel) channel.close();
+    if (posChannel) posChannel.close();
 });
 </script>
 
@@ -123,8 +72,60 @@ onUnmounted(() => {
     <Head title="Order Display" />
 
     <div class="flex h-screen w-screen overflow-hidden bg-slate-950 text-white">
+        <!-- SUCCESS STATE -->
+        <template v-if="completedOrderNumber">
+            <div class="flex w-full flex-col items-center justify-center p-12 text-center">
+                <div class="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/20">
+                    <svg class="h-14 w-14 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h1 class="text-6xl font-black tracking-tight text-white">THANK YOU!</h1>
+                <p class="mt-3 text-3xl font-semibold tracking-[0.1em] text-amber-400">អរគុណ!</p>
+                <p class="mt-8 text-2xl font-bold text-slate-300">
+                    Your Order Number is:
+                </p>
+                <p class="mt-4 text-8xl font-black tracking-tight text-emerald-400">
+                    #{{ completedOrderNumber }}
+                </p>
+                <p class="mt-8 text-xl text-slate-500">Please watch the pickup monitor.</p>
+            </div>
+        </template>
+
+        <!-- PAYMENT STATE -->
+        <template v-else-if="isPaying">
+            <div class="flex w-full flex-col items-center justify-center p-12 text-center">
+                <p class="text-3xl font-bold uppercase tracking-[0.15em] text-amber-400">Please Scan to Pay</p>
+                <p class="mt-2 text-xl font-medium tracking-[0.12em] text-slate-500">សូមស្កេនដើម្បីទូទាត់</p>
+
+                <div v-if="khqrData" class="mt-10">
+                    <div class="rounded-2xl border-2 border-rose-700 bg-white p-4 shadow-2xl">
+                        <div class="rounded-xl border-2 border-sky-800 bg-white p-4">
+                            <p class="text-center text-sm font-semibold uppercase tracking-[0.2em] text-sky-800">KHQR Payment</p>
+                            <div class="mt-4 flex justify-center">
+                                <div class="rounded-xl border border-slate-200 bg-white p-2">
+                                    <svg class="h-64 w-64" viewBox="0 0 300 300">
+                                        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" class="text-sm fill-slate-500">QR Code</text>
+                                    </svg>
+                                </div>
+                            </div>
+                            <p class="mt-4 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(totalKhr) }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-else class="mt-10">
+                    <div class="rounded-2xl border border-slate-800 bg-slate-900 p-10 shadow-2xl">
+                        <p class="text-5xl font-black text-white">{{ formatUsd(totalUsd) }}</p>
+                        <p class="mt-2 text-3xl font-bold text-amber-400">{{ formatKhr(totalKhr) }}</p>
+                        <p class="mt-6 text-lg text-slate-500">Cash payment at counter</p>
+                    </div>
+                </div>
+            </div>
+        </template>
+
         <!-- IDLE / ORDERING STATE -->
-        <template v-if="state.type === 'idle' || state.type === 'cart'">
+        <template v-else>
             <div class="flex w-1/2 flex-col items-center justify-center border-r border-slate-800 p-12 text-center">
                 <div class="max-w-md">
                     <div class="mx-auto mb-8 flex h-24 w-24 items-center justify-center rounded-full bg-amber-900/30">
@@ -140,10 +141,10 @@ onUnmounted(() => {
             </div>
 
             <div class="flex w-1/2 flex-col p-12">
-                <div v-if="state.cartItems.length" class="flex h-full flex-col">
+                <div v-if="displayItems.length" class="flex h-full flex-col">
                     <h2 class="text-2xl font-bold text-white">Your Order</h2>
                     <div class="mt-6 flex-1 space-y-4 overflow-y-auto">
-                        <div v-for="(item, idx) in state.cartItems" :key="idx" class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+                        <div v-for="(item, idx) in displayItems" :key="idx" class="rounded-xl border border-slate-800 bg-slate-900 p-5">
                             <div class="flex items-start justify-between">
                                 <div>
                                     <p class="text-xl font-bold text-white">{{ item.quantity }}x {{ item.name }}</p>
@@ -156,69 +157,17 @@ onUnmounted(() => {
                     <div class="mt-6 border-t border-slate-800 pt-6">
                         <div class="flex items-center justify-between text-lg">
                             <span class="text-slate-400">Total (USD)</span>
-                            <span class="text-2xl font-bold text-white">{{ formatUsd(state.totalUsd) }}</span>
+                            <span class="text-2xl font-bold text-white">{{ formatUsd(totalUsd) }}</span>
                         </div>
                         <div class="mt-2 flex items-center justify-between text-lg">
                             <span class="text-slate-400">Total (KHR)</span>
-                            <span class="text-2xl font-bold text-amber-400">{{ formatKhr(state.totalKhr) }}</span>
+                            <span class="text-2xl font-bold text-amber-400">{{ formatKhr(totalKhr) }}</span>
                         </div>
                     </div>
                 </div>
                 <div v-else class="flex h-full items-center justify-center">
                     <p class="text-xl text-slate-600">Waiting for order...</p>
                 </div>
-            </div>
-        </template>
-
-        <!-- PAYMENT STATE -->
-        <template v-else-if="state.type === 'payment'">
-            <div class="flex w-full flex-col items-center justify-center p-12 text-center">
-                <p class="text-3xl font-bold uppercase tracking-[0.15em] text-amber-400">Please Scan to Pay</p>
-                <p class="mt-2 text-xl font-medium tracking-[0.12em] text-slate-500">សូមស្កេនដើម្បីទូទាត់</p>
-
-                <div v-if="state.activeKhqrCode" class="mt-10">
-                    <div class="rounded-2xl border-2 border-rose-700 bg-white p-4 shadow-2xl">
-                        <div class="rounded-xl border-2 border-sky-800 bg-white p-4">
-                            <p class="text-center text-sm font-semibold uppercase tracking-[0.2em] text-sky-800">KHQR Payment</p>
-                            <div class="mt-4 flex justify-center">
-                                <div class="rounded-xl border border-slate-200 bg-white p-2">
-                                    <svg class="h-64 w-64" viewBox="0 0 300 300">
-                                        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" class="text-sm fill-slate-500">QR Code</text>
-                                    </svg>
-                                </div>
-                            </div>
-                            <p class="mt-4 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(state.totalKhr) }}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div v-else class="mt-10">
-                    <div class="rounded-2xl border border-slate-800 bg-slate-900 p-10 shadow-2xl">
-                        <p class="text-5xl font-black text-white">{{ formatUsd(state.totalUsd) }}</p>
-                        <p class="mt-2 text-3xl font-bold text-amber-400">{{ formatKhr(state.totalKhr) }}</p>
-                        <p class="mt-6 text-lg text-slate-500">Cash payment at counter</p>
-                    </div>
-                </div>
-            </div>
-        </template>
-
-        <!-- SUCCESS STATE -->
-        <template v-else-if="state.type === 'success'">
-            <div class="flex w-full flex-col items-center justify-center p-12 text-center">
-                <div class="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/20">
-                    <svg class="h-14 w-14 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </div>
-                <h1 class="text-6xl font-black tracking-tight text-white">THANK YOU!</h1>
-                <p class="mt-3 text-3xl font-semibold tracking-[0.1em] text-amber-400">អរគុណ!</p>
-                <p class="mt-8 text-2xl font-bold text-slate-300">
-                    Your Order Number is:
-                </p>
-                <p class="mt-4 text-8xl font-black tracking-tight text-emerald-400">
-                    #{{ state.completedOrderNumber }}
-                </p>
-                <p class="mt-8 text-xl text-slate-500">Please watch the pickup monitor.</p>
             </div>
         </template>
     </div>

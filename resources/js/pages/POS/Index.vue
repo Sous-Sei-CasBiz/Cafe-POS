@@ -79,34 +79,31 @@ const receiptData = ref<{
 const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayload.value : null);
 const currentOrderNumber = ref<string | null>(null);
 
-const posChannel = new BroadcastChannel('pos_sync');
+const channelName = 'pos_display_channel';
+const posChannel = new BroadcastChannel(channelName);
+console.log('POS Cashier Channel Initialized:', channelName);
 
 const broadcastState = () => {
     if (currentOrderNumber.value && cart.value.length > 0) {
         currentOrderNumber.value = null;
     }
     const payload = {
-        type: 'STATE_UPDATE',
-        cart: cart.value,
-        totalUsd: totalUsd.value,
-        totalKhr: totalKhr.value,
-        isPaying: showPaymentModal.value,
-        activeKhqrCode: activeKhqrCode.value,
-        completedOrderNumber: currentOrderNumber.value,
+        cart: cart.value || [],
+        isPaying: !!showPaymentModal.value,
+        khqrData: activeKhqrCode.value || null,
+        completedOrderNumber: currentOrderNumber.value || null,
     };
-    try {
-        posChannel.postMessage(payload);
-    } catch {
-        // BroadcastChannel not available — silently skip
-    }
+    console.log('POS Cashier Broadcasting Payload:', payload);
+    posChannel.postMessage(payload);
 };
 
 watch([cart, showPaymentModal, activeKhqrCode, currentOrderNumber], () => {
     broadcastState();
-}, { deep: true });
+}, { deep: true, immediate: true });
 
 posChannel.onmessage = (event) => {
-    if (event.data?.type === 'REQUEST_INITIAL_STATE') {
+    if (event.data && event.data.type === 'REQUEST_INITIAL_STATE') {
+        console.log('POS Cashier received handshake request. Replying...');
         broadcastState();
     }
 };
