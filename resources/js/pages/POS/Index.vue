@@ -2,7 +2,8 @@
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -36,12 +37,6 @@ interface CartItem {
     quantity: number;
 }
 
-interface ModalOption {
-    key: string;
-    label: string;
-    priceAdjustmentUsd: number;
-}
-
 type PaymentMethod = 'cash' | 'khqr';
 
 interface POSPageProps {
@@ -68,54 +63,48 @@ const cashReceivedUsd = ref<string>('');
 const cashReceivedKhr = ref<string>('');
 const isSubmittingOrder = ref(false);
 const localSuccessMessage = ref('');
+const networkError = ref<string | null>(null);
 const page = usePage<POSPageProps>();
 const paymentReference = ref('');
+const receiptData = ref<{
+    items: { name: string; quantity: number; options: string[]; unitPrice: number; subtotal: number }[];
+    totalUsd: number;
+    totalKhr: number;
+    exchangeRate: number;
+    paymentMethod: string;
+    orderRef: string;
+} | null>(null);
 
-const sizeOptions: ModalOption[] = [
-    { key: 'regular', label: 'Regular', priceAdjustmentUsd: 0 },
-    { key: 'large', label: 'Large', priceAdjustmentUsd: 0.5 },
-];
+const singleChoiceGroupNames = new Set(['Size', 'Sweetness Level', 'Ice Level']);
 
-const sugarOptions: ModalOption[] = [
-    { key: 'sugar_0', label: '0% Sugar', priceAdjustmentUsd: 0 },
-    { key: 'sugar_20', label: '20% Sugar', priceAdjustmentUsd: 0 },
-    { key: 'sugar_30', label: '30% Sugar', priceAdjustmentUsd: 0 },
-    { key: 'sugar_50', label: '50% Sugar', priceAdjustmentUsd: 0 },
-    { key: 'sugar_70', label: '70% Sugar', priceAdjustmentUsd: 0 },
-    { key: 'sugar_100', label: '100% Sugar', priceAdjustmentUsd: 0 },
-];
+const productModifierGroups = computed(() => {
+    if (!activeProductForModifiers.value) return {} as Record<string, Modifier[]>;
+    const groups: Record<string, Modifier[]> = {};
+    for (const m of activeProductForModifiers.value.modifiers) {
+        if (!groups[m.group_name]) groups[m.group_name] = [];
+        groups[m.group_name].push(m);
+    }
+    return groups;
+});
 
-const iceOptions: ModalOption[] = [
-    { key: 'ice_none', label: 'No Ice', priceAdjustmentUsd: 0 },
-    { key: 'ice_less', label: 'Less Ice', priceAdjustmentUsd: 0 },
-    { key: 'ice_normal', label: 'Normal Ice', priceAdjustmentUsd: 0 },
-];
-
-const addonOptions: ModalOption[] = [
-    { key: 'addon_extra_shot', label: 'Extra Shot', priceAdjustmentUsd: 0.5 },
-    { key: 'addon_coffee_jelly', label: 'Coffee Jelly', priceAdjustmentUsd: 0.3 },
-];
-
-const selectedSizeKey = ref<string>(sizeOptions[0].key);
-const selectedSugarKey = ref<string>(sugarOptions[3].key);
-const selectedIceKey = ref<string>(iceOptions[2].key);
-const selectedAddonKeys = ref<string[]>([]);
-
-const selectedSize = computed(() => sizeOptions.find((option) => option.key === selectedSizeKey.value) ?? sizeOptions[0]);
-const selectedSugar = computed(() => sugarOptions.find((option) => option.key === selectedSugarKey.value) ?? sugarOptions[0]);
-const selectedIce = computed(() => iceOptions.find((option) => option.key === selectedIceKey.value) ?? iceOptions[0]);
-const selectedAddons = computed(() => addonOptions.filter((option) => selectedAddonKeys.value.includes(option.key)));
+const selectedSingleIds = ref<Record<string, number>>({});
+const selectedMultiIds = ref<Record<string, number[]>>({});
 
 const resetModifierSelections = () => {
-    selectedSizeKey.value = sizeOptions[0].key;
-    selectedSugarKey.value = sugarOptions[3].key;
-    selectedIceKey.value = iceOptions[2].key;
-    selectedAddonKeys.value = [];
+    selectedSingleIds.value = {};
+    selectedMultiIds.value = {};
 };
 
 const openModifierModal = (product: Product) => {
-    resetModifierSelections();
     activeProductForModifiers.value = product;
+    resetModifierSelections();
+    for (const [group, modifiers] of Object.entries(productModifierGroups.value)) {
+        if (singleChoiceGroupNames.has(group)) {
+            selectedSingleIds.value[group] = modifiers[0]?.id;
+        } else {
+            selectedMultiIds.value[group] = [];
+        }
+    }
 };
 
 const closeModifierModal = () => {
@@ -123,8 +112,15 @@ const closeModifierModal = () => {
 };
 
 const cartItemKeyFromSelections = (productId: number) => {
-    const addonSegment = [...selectedAddonKeys.value].sort().join('-') || 'no-addon';
-    return `${productId}_${selectedSizeKey.value}_${selectedSugarKey.value}_${selectedIceKey.value}_${addonSegment}`;
+    const ids: number[] = [];
+    for (const id of Object.values(selectedSingleIds.value)) {
+        ids.push(id);
+    }
+    for (const groupIds of Object.values(selectedMultiIds.value)) {
+        ids.push(...groupIds);
+    }
+    ids.sort((a, b) => a - b);
+    return `${productId}_${ids.join('-') || 'default'}`;
 };
 
 const pushOrIncrementCart = (item: CartItem) => {
@@ -156,13 +152,29 @@ const addToCart = (product: Product) => {
 };
 
 const addCustomizedProductToCart = () => {
-    if (!activeProductForModifiers.value) {
-        return;
+    const product = activeProductForModifiers.value;
+    if (!product) return;
+
+    const selectedOptions: string[] = [];
+    let adjustment = 0;
+
+    for (const [group, id] of Object.entries(selectedSingleIds.value)) {
+        const modifier = product.modifiers.find(m => m.id === id);
+        if (modifier) {
+            selectedOptions.push(modifier.name);
+            adjustment += Number(modifier.price_adjustment_usd);
+        }
     }
 
-    const product = activeProductForModifiers.value;
-    const selectedOptions = [selectedSize.value.label, selectedSugar.value.label, selectedIce.value.label, ...selectedAddons.value.map((addon) => addon.label)];
-    const adjustment = selectedSize.value.priceAdjustmentUsd + selectedSugar.value.priceAdjustmentUsd + selectedIce.value.priceAdjustmentUsd + selectedAddons.value.reduce((sum, addon) => sum + addon.priceAdjustmentUsd, 0);
+    for (const [group, ids] of Object.entries(selectedMultiIds.value)) {
+        for (const id of ids) {
+            const modifier = product.modifiers.find(m => m.id === id);
+            if (modifier) {
+                selectedOptions.push(modifier.name);
+                adjustment += Number(modifier.price_adjustment_usd);
+            }
+        }
+    }
 
     pushOrIncrementCart({
         key: cartItemKeyFromSelections(product.id),
@@ -219,6 +231,7 @@ const parsedCashKhr = computed(() => {
 });
 const totalCashReceivedInUsd = computed(() => parsedCashUsd.value + parsedCashKhr.value / props.exchangeRate);
 const changeDueUsd = computed(() => totalCashReceivedInUsd.value - totalUsd.value);
+const isCashCovered = computed(() => changeDueUsd.value >= -0.00001);
 const roundedChangeKhr = computed(() => {
     if (changeDueUsd.value <= 0) {
         return 0;
@@ -242,7 +255,7 @@ const canCompleteOrder = computed(() => {
         return totalUsd.value > 0;
     }
 
-    return changeDueUsd.value >= 0 && totalUsd.value > 0;
+    return isCashCovered.value && totalUsd.value > 0;
 });
 const khqrAmountKhr = computed(() => Math.max(totalKhr.value, 0));
 
@@ -266,22 +279,23 @@ const buildMockKhqrPayload = () => {
 
 const khqrPayload = computed(() => buildMockKhqrPayload());
 const modalItemTotalUsd = computed(() => {
-    if (!activeProductForModifiers.value) {
-        return 0;
+    const product = activeProductForModifiers.value;
+    if (!product) return 0;
+
+    let adjustment = 0;
+    for (const id of Object.values(selectedSingleIds.value)) {
+        const modifier = product.modifiers.find(m => m.id === id);
+        if (modifier) adjustment += Number(modifier.price_adjustment_usd);
+    }
+    for (const ids of Object.values(selectedMultiIds.value)) {
+        for (const id of ids) {
+            const modifier = product.modifiers.find(m => m.id === id);
+            if (modifier) adjustment += Number(modifier.price_adjustment_usd);
+        }
     }
 
-    return (
-        Number(activeProductForModifiers.value.base_price_usd) +
-        selectedSize.value.priceAdjustmentUsd +
-        selectedSugar.value.priceAdjustmentUsd +
-        selectedIce.value.priceAdjustmentUsd +
-        selectedAddons.value.reduce((sum, addon) => sum + addon.priceAdjustmentUsd, 0)
-    );
+    return Number(product.base_price_usd) + adjustment;
 });
-
-const formatUsd = (value: number | string) => `$${Number(value).toFixed(2)}`;
-const formatKhrRate = (value: number) => new Intl.NumberFormat('en-US').format(value);
-const formatKhr = (value: number) => `${formatKhrRate(value)} KHR`;
 
 const openPaymentModal = () => {
     paymentMethod.value = 'cash';
@@ -296,13 +310,29 @@ const closePaymentModal = () => {
 };
 
 const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
-    const effectivePaymentMethod = forcedPaymentMethod ?? paymentMethod.value;
+    const effectivePaymentMethod: PaymentMethod = forcedPaymentMethod === 'cash' || forcedPaymentMethod === 'khqr' ? forcedPaymentMethod : paymentMethod.value;
 
     if ((!canCompleteOrder.value && !forcedPaymentMethod) || isSubmittingOrder.value || cart.value.length === 0) {
         return;
     }
 
+    networkError.value = null;
     isSubmittingOrder.value = true;
+
+    receiptData.value = {
+        items: cart.value.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            options: item.selected_options,
+            unitPrice: itemUnitTotalUsd(item),
+            subtotal: itemSubtotalUsd(item),
+        })),
+        totalUsd: totalUsd.value,
+        totalKhr: totalKhr.value,
+        exchangeRate: props.exchangeRate,
+        paymentMethod: effectivePaymentMethod,
+        orderRef: paymentReference.value,
+    };
 
     router.post(
         route('orders.store'),
@@ -321,12 +351,18 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         },
         {
             onSuccess: () => {
+                printReceipt();
                 cart.value = [];
                 closePaymentModal();
+                receiptData.value = null;
                 localSuccessMessage.value = page.props.flash?.success ?? 'Order Completed Successfully';
                 setTimeout(() => {
                     localSuccessMessage.value = '';
                 }, 2500);
+            },
+            onError: (errors) => {
+                networkError.value = 'Network or server error. Your cart is preserved. Please try again.';
+                receiptData.value = null;
             },
             onFinish: () => {
                 isSubmittingOrder.value = false;
@@ -342,6 +378,19 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
     <div class="h-screen overflow-hidden bg-slate-100">
         <div v-if="localSuccessMessage" class="pointer-events-none fixed right-4 top-4 z-[80] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-lg">
             {{ localSuccessMessage }}
+        </div>
+        <div v-if="networkError" class="fixed right-4 top-16 z-[80] flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 shadow-lg">
+            <span class="h-2 w-2 rounded-full bg-rose-500 animate-pulse"></span>
+            <span>{{ networkError }}</span>
+            <button
+                type="button"
+                class="ml-2 rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                :disabled="isSubmittingOrder"
+                @click="submitOrder()"
+            >
+                {{ isSubmittingOrder ? 'Retrying...' : 'Retry' }}
+            </button>
+            <button type="button" class="ml-1 text-rose-500 hover:text-rose-700" @click="networkError = null">&times;</button>
         </div>
 
         <div class="grid h-full grid-cols-1 lg:grid-cols-10">
@@ -448,9 +497,9 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         </div>
                         <div class="mt-2 flex items-center justify-between text-sm text-slate-600">
                             <span>Total (KHR)</span>
-                            <span class="font-semibold text-slate-900">{{ formatKhrRate(totalKhr) }} KHR</span>
+                            <span class="font-semibold text-slate-900">{{ formatKhr(totalKhr) }}</span>
                         </div>
-                        <p class="mt-3 text-sm font-semibold text-slate-900">Total: {{ formatUsd(totalUsd) }} / {{ formatKhrRate(totalKhr) }} KHR</p>
+                        <p class="mt-3 text-sm font-semibold text-slate-900">Total: {{ formatUsd(totalUsd) }} / {{ formatKhr(totalKhr) }}</p>
                     </div>
                     <button
                         type="button"
@@ -477,67 +526,36 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 </header>
 
                 <div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
-                    <section>
-                        <h3 class="text-sm font-semibold text-slate-900">Size</h3>
-                        <div class="mt-3 grid grid-cols-2 gap-2">
-                            <label
-                                v-for="option in sizeOptions"
-                                :key="option.key"
-                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
-                                :class="selectedSizeKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
-                            >
-                                <span>{{ option.label }}</span>
-                                <span class="text-xs text-slate-700">{{ option.priceAdjustmentUsd ? `+${formatUsd(option.priceAdjustmentUsd)}` : '+$0.00' }}</span>
-                                <input v-model="selectedSizeKey" class="sr-only" type="radio" name="size" :value="option.key" />
-                            </label>
-                        </div>
-                    </section>
-
-                    <section>
-                        <h3 class="text-sm font-semibold text-slate-900">Sugar Level</h3>
-                        <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            <label
-                                v-for="option in sugarOptions"
-                                :key="option.key"
-                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm text-slate-900"
-                                :class="selectedSugarKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
-                            >
-                                {{ option.label }}
-                                <input v-model="selectedSugarKey" class="sr-only" type="radio" name="sugar" :value="option.key" />
-                            </label>
-                        </div>
-                    </section>
-
-                    <section>
-                        <h3 class="text-sm font-semibold text-slate-900">Ice Level</h3>
-                        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                            <label
-                                v-for="option in iceOptions"
-                                :key="option.key"
-                                class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm text-slate-900"
-                                :class="selectedIceKey === option.key ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
-                            >
-                                {{ option.label }}
-                                <input v-model="selectedIceKey" class="sr-only" type="radio" name="ice" :value="option.key" />
-                            </label>
-                        </div>
-                    </section>
-
-                    <section>
-                        <h3 class="text-sm font-semibold text-slate-900">Add-ons</h3>
-                        <div class="mt-3 space-y-2">
-                            <label
-                                v-for="option in addonOptions"
-                                :key="option.key"
-                                class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
-                                :class="selectedAddonKeys.includes(option.key) ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
-                            >
-                                <span>{{ option.label }}</span>
-                                <span class="font-medium text-slate-700">+{{ formatUsd(option.priceAdjustmentUsd) }}</span>
-                                <input v-model="selectedAddonKeys" class="sr-only" type="checkbox" :value="option.key" />
-                            </label>
-                        </div>
-                    </section>
+                    <template v-for="(modifiers, group) in productModifierGroups" :key="group">
+                        <section>
+                            <h3 class="text-sm font-semibold text-slate-900">{{ group }}</h3>
+                            <div v-if="singleChoiceGroupNames.has(group)" class="mt-3 grid grid-cols-2 gap-2">
+                                <label
+                                    v-for="modifier in modifiers"
+                                    :key="modifier.id"
+                                    class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
+                                    :class="selectedSingleIds[group] === modifier.id ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                                >
+                                    <span>{{ modifier.name }}</span>
+                                    <span class="text-xs text-slate-700">{{ Number(modifier.price_adjustment_usd) ? `+${formatUsd(modifier.price_adjustment_usd)}` : '+$0.00' }}</span>
+                                    <input v-model="selectedSingleIds[group]" class="sr-only" type="radio" :name="`modifier-${group}`" :value="modifier.id" />
+                                </label>
+                            </div>
+                            <div v-else class="mt-3 space-y-2">
+                                <label
+                                    v-for="modifier in modifiers"
+                                    :key="modifier.id"
+                                    class="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm text-slate-900"
+                                    :class="selectedMultiIds[group]?.includes(modifier.id) ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'"
+                                >
+                                    <span>{{ modifier.name }}</span>
+                                    <span v-if="Number(modifier.price_adjustment_usd)" class="font-medium text-slate-700">+{{ formatUsd(modifier.price_adjustment_usd) }}</span>
+                                    <input v-model="selectedMultiIds[group]" class="sr-only" type="checkbox" :value="modifier.id" />
+                                </label>
+                            </div>
+                        </section>
+                    </template>
+                    <p v-if="!Object.keys(productModifierGroups).length" class="text-sm text-slate-500">No customization options available for this item.</p>
                 </div>
 
                 <footer class="border-t border-slate-200 bg-white p-4">
@@ -630,19 +648,23 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                             </div>
                             <div class="mt-2 flex items-center justify-between text-sm">
                                 <span class="text-slate-600">Change Due (USD)</span>
-                                <span class="font-semibold" :class="changeDueUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'">
+                                <span class="font-semibold" :class="isCashCovered ? 'text-emerald-700' : 'text-rose-700'">
                                     {{ formatUsd(changeDueUsd) }}
                                 </span>
                             </div>
                         </div>
 
+                        <p v-if="!isCashCovered" class="text-xs font-medium text-rose-700">
+                            Cash received is below total due. Add more USD or KHR to complete order.
+                        </p>
+
                         <div v-if="changeDueUsd > 0" class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                             <p class="text-sm font-semibold text-emerald-900">Change Options</p>
                             <p class="text-sm text-emerald-800">Option A (All USD): {{ formatUsd(changeDueUsd) }}</p>
-                            <p class="text-sm text-emerald-800">Option B (All KHR): {{ formatKhr(roundedChangeKhr) }}</p>
+                            <p class="text-sm text-emerald-800">Option B (All KHR): {{ formatKhr(roundedChangeKhr, { symbol: 'KHR' }) }}</p>
                             <p class="text-sm text-emerald-800">
                                 Option C (Smart Split):
-                                {{ formatUsd(smartSplitChange.usd) }} + {{ formatKhr(smartSplitChange.khr) }}
+                                {{ formatUsd(smartSplitChange.usd) }} + {{ formatKhr(smartSplitChange.khr, { symbol: 'KHR' }) }}
                             </p>
                         </div>
                     </section>
@@ -690,7 +712,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                             :disabled="!canCompleteOrder || isSubmittingOrder"
                             class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
                             :class="canCompleteOrder && !isSubmittingOrder ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
-                            @click="submitOrder"
+                            @click="submitOrder()"
                         >
                             <span v-if="isSubmittingOrder" class="inline-flex items-center gap-2">
                                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
@@ -700,6 +722,64 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         </button>
                     </div>
                 </footer>
+            </div>
+        </div>
+        <div id="print-receipt" class="print-only" v-if="receiptData">
+            <div class="receipt">
+                <div class="receipt-header">
+                    <h2>Cafe POS</h2>
+                    <p class="receipt-subtitle">Phnom Penh, Cambodia</p>
+                    <p class="receipt-subtitle">{{ new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</p>
+                </div>
+
+                <div class="receipt-divider"></div>
+
+                <p class="receipt-order-id">Order #{{ receiptData.orderRef }}</p>
+                <p class="receipt-payment">Payment: {{ receiptData.paymentMethod === 'cash' ? 'Cash' : 'KHQR' }}</p>
+
+                <div class="receipt-divider"></div>
+
+                <table class="receipt-items">
+                    <thead>
+                        <tr>
+                            <th class="receipt-col-qty">Qty</th>
+                            <th class="receipt-col-desc">Item</th>
+                            <th class="receipt-col-price">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="(item, idx) in receiptData.items" :key="idx">
+                            <td class="receipt-col-qty">{{ item.quantity }}</td>
+                            <td class="receipt-col-desc">
+                                <span>{{ item.name }}</span>
+                                <span v-if="item.options.length" class="receipt-options">{{ item.options.join(', ') }}</span>
+                            </td>
+                            <td class="receipt-col-price">{{ formatUsd(item.subtotal) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="receipt-divider"></div>
+
+                <div class="receipt-totals">
+                    <div class="receipt-total-row">
+                        <span>Subtotal (USD)</span>
+                        <span>{{ formatUsd(receiptData.totalUsd) }}</span>
+                    </div>
+                    <div class="receipt-total-row receipt-grand-total">
+                        <span>Total (USD)</span>
+                        <span>{{ formatUsd(receiptData.totalUsd) }}</span>
+                    </div>
+                    <div class="receipt-total-row receipt-grand-total">
+                        <span>Total (KHR)</span>
+                        <span>{{ formatKhr(receiptData.totalKhr) }}</span>
+                    </div>
+                </div>
+
+                <div class="receipt-divider"></div>
+
+                <p class="receipt-footer">Rate: $1 = {{ formatKhrRate(receiptData.exchangeRate) }} KHR</p>
+                <p class="receipt-footer">Thank you for your order!</p>
             </div>
         </div>
     </div>
@@ -715,5 +795,142 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
 .cart-leave-to {
     opacity: 0;
     transform: translateY(6px);
+}
+</style>
+
+<style>
+@media screen {
+    #print-receipt {
+        display: none;
+    }
+}
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+    #print-receipt,
+    #print-receipt * {
+        visibility: visible;
+    }
+    #print-receipt {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        background: white;
+        padding: 0.5in 0;
+        z-index: 99999;
+    }
+    @page {
+        margin: 0;
+        size: 80mm auto;
+    }
+}
+
+.receipt {
+    font-family: 'Courier New', Courier, monospace;
+    width: 72mm;
+    padding: 8px 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: #000;
+}
+
+.receipt-header {
+    text-align: center;
+    margin-bottom: 6px;
+}
+
+.receipt-header h2 {
+    font-size: 16px;
+    font-weight: 900;
+    margin: 0;
+    letter-spacing: 1px;
+}
+
+.receipt-subtitle {
+    font-size: 10px;
+    margin: 2px 0 0;
+    color: #333;
+}
+
+.receipt-divider {
+    border-top: 1px dashed #000;
+    margin: 6px 0;
+}
+
+.receipt-order-id {
+    font-size: 12px;
+    font-weight: 700;
+    margin: 4px 0;
+}
+
+.receipt-payment {
+    font-size: 10px;
+    margin: 2px 0;
+    color: #333;
+}
+
+.receipt-items {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.receipt-items th {
+    text-align: left;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+    border-bottom: 1px solid #000;
+    padding: 3px 0;
+}
+
+.receipt-col-qty {
+    width: 10%;
+    text-align: center;
+}
+
+.receipt-col-desc {
+    width: 60%;
+    padding-left: 4px;
+}
+
+.receipt-col-price {
+    width: 30%;
+    text-align: right;
+}
+
+.receipt-options {
+    display: block;
+    font-size: 9px;
+    color: #555;
+}
+
+.receipt-totals {
+    font-size: 11px;
+}
+
+.receipt-total-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+}
+
+.receipt-grand-total {
+    font-weight: 900;
+    font-size: 13px;
+    border-top: 1px solid #000;
+    padding-top: 4px;
+    margin-top: 2px;
+}
+
+.receipt-footer {
+    text-align: center;
+    font-size: 10px;
+    margin: 2px 0;
+    color: #333;
 }
 </style>

@@ -2,6 +2,7 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/vue3';
+import { formatKhr, formatUsd } from '@/lib/format';
 
 interface TopSellingItem {
     product_id: number;
@@ -43,8 +44,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-const formatUsd = (value: number) => `$${value.toFixed(2)}`;
-const formatKhr = (value: number) => `${new Intl.NumberFormat('en-US').format(value)} KHR`;
 const formatTime = (iso: string) => {
     const date = new Date(iso);
     return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });

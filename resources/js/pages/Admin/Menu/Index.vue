@@ -4,6 +4,7 @@ import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Pencil } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import { formatUsd } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -128,8 +129,6 @@ const openEditModal = (product: Product) => {
     form.reset();
     showAddModal.value = true;
 };
-
-const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
 </script>
 
 <template>
@@ -212,7 +211,7 @@ const formatUsd = (value: string) => `$${Number(value).toFixed(2)}`;
     </AppLayout>
 
     <div v-if="showAddModal" class="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
-        <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
+        <div class="flex w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
             <header class="border-b border-slate-200 px-5 py-4">
                 <h2 class="text-lg font-bold text-slate-900">{{ editingProduct ? 'Edit Product' : 'Add New Product' }}</h2>
                 <p class="mt-1 text-sm text-slate-500">{{ editingProduct ? 'Update the details for this menu item.' : 'Fill in the details below to create a new menu item.' }}</p>

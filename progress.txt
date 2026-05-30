@@ -1,4 +1,13 @@
 Completed Work
+- Implemented RBAC: added `role` column (admin/cashier/barista) to users table and seeded one test user per role.
+- Created `EnsureUserHasRole` middleware that accepts variadic role strings and returns 403 on mismatch.
+- Registered `role` middleware alias in `bootstrap/app.php` and applied route gating: `/admin/*` routes require `admin`; `/pos` requires `admin,cashier`; `/barista` requires `admin,barista`.
+- Shared `auth.role` string in `HandleInertiaRequests` for frontend access.
+- Gated sidebar navigation links by role via computed `mainNavItems` in `AppSidebar.vue` — Menu Mgmt / Reports hidden from non-admin, POS/B arista shown per role.
+- Added styled Logout button at bottom of sidebar wired to POST `/logout`.
+- Committed with message: `Security: Implement role-based access control middleware and dynamic sidebar navigation gating`.
+- Fixed modifier duplication bug: migrated from per-product modifier records to shared catalog entries via `product_modifier` pivot table.
+- Fixed POS modifier modal: replaced hardcoded option arrays with dynamic rendering from `product.modifiers` (pivot-based), so unchecked admin modifiers no longer appear on POS.
 - Created Laravel migrations for `categories`, `products`, and `modifiers` using the schema in `cafe_pos_database_schema.md`.
 - Added Eloquent models: `Category`, `Product`, and `Modifier`.
 - Implemented model relationships:
@@ -61,6 +70,11 @@ Completed Work
 - Implemented product-modifier many-to-many relationship with `product_modifier` pivot table migration and seeder for existing data.
 - Added modifier selection checkboxes to create/edit modal, grouped by `group_name`, with pre-population on edit and full reset on close.
 - Updated MenuController@store and @update to accept `modifier_ids` array and `description` field with validation and sync.
+- Refactored Barista KDS page to full-screen master-detail layout: left 35% queue sidebar with bounded scroll + live elapsed timer, right 65% workspace with large high-contrast prep typography and colored modifier badges.
+- Added auto-select on load (watches props.orders) and smart auto-advance to next order on completion success.
+- Preserved 5-second background polling via router.reload with preserveScroll to stream POS orders into sidebar without resetting workspace.
+- Action bar with "MARK AS SERVED / BUMP" button for status bump via Inertia patch.
+- Committed with message: `Refactor: Overhaul Barista KDS to full-screen master-detail layout with automatic queue progression`.
 
 Next Task
-- Implement user role/permission gating: middleware to restrict admin routes (menu/reports) to authorized roles, and enforce barista-only access for the KDS view.
+- Add order-level printing/invoice generation: implement receipt printing (ESC/POS or browser print) for completed orders and add a printable order summary component.
