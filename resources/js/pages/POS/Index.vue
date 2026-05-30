@@ -410,12 +410,12 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         {
             onSuccess: () => {
                 const orderNumber = page.props.flash?.orderId ?? receiptData.value?.orderRef ?? '';
-                currentOrderNumber.value = String(orderNumber);
-                broadcastState();
                 // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();
                 receiptData.value = null;
+                currentOrderNumber.value = String(orderNumber);
+                broadcastState();
                 const displayMsg = orderNumber ? `Order #${orderNumber} Sent to Customer Display` : 'Order Completed Successfully';
                 localSuccessMessage.value = displayMsg;
                 setTimeout(() => {
