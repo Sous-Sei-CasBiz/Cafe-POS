@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import AppLayout from '@/layouts/AppLayout.vue';
-import type { BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 interface Product {
     id: number;
@@ -27,20 +25,69 @@ const props = defineProps<{
     orders: Order[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Barista Queue',
-        href: '/barista',
-    },
-];
-
 const now = ref(Date.now());
+const selectedOrderId = ref<number | null>(null);
 const completingOrderId = ref<number | null>(null);
+
+const selectedOrder = computed(() => {
+    if (selectedOrderId.value === null) return null;
+    return props.orders.find(o => o.id === selectedOrderId.value) ?? null;
+});
+
+const queueCount = computed(() => props.orders.length);
+
+const itemCountFor = (order: Order) => order.items.reduce((sum, item) => sum + item.quantity, 0);
+
+const elapsed = (createdAt: string) => {
+    const diffMs = Math.max(0, now.value - new Date(createdAt).getTime());
+    const minutes = Math.floor(diffMs / 60000);
+    const seconds = Math.floor((diffMs % 60000) / 1000);
+    return `${minutes}m ${seconds}s`;
+};
+
+const paymentLabel = (method: 'cash' | 'khqr') => (method === 'cash' ? 'Cash' : 'KHQR');
+
+const minutesAgoCritical = (createdAt: string) => {
+    const diffMs = Math.max(0, now.value - new Date(createdAt).getTime());
+    return Math.floor(diffMs / 60000) >= 10;
+};
+
+const modifierBadgeClass = (modifier: string) => {
+    const v = modifier.toLowerCase();
+    if (v.includes('% sugar') || v.includes('sugar')) return 'bg-rose-100 text-rose-800 border-rose-300';
+    if (v.includes('ice')) return 'bg-sky-100 text-sky-800 border-sky-300';
+    if (v.includes('regular') || v.includes('large')) return 'bg-amber-100 text-amber-800 border-amber-300';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+};
+
+const completeOrder = () => {
+    if (!selectedOrder.value || completingOrderId.value) return;
+    const orderId = selectedOrder.value.id;
+    completingOrderId.value = orderId;
+
+    router.patch(route('orders.complete', orderId), undefined, {
+        preserveScroll: true,
+        onSuccess: () => {
+            if (props.orders.length > 0) {
+                selectedOrderId.value = props.orders[0].id;
+            } else {
+                selectedOrderId.value = null;
+            }
+        },
+        onFinish: () => {
+            completingOrderId.value = null;
+        },
+    });
+};
 
 let timerId: number | undefined;
 let pollId: number | undefined;
 
 onMounted(() => {
+    if (props.orders.length > 0 && selectedOrderId.value === null) {
+        selectedOrderId.value = props.orders[0].id;
+    }
+
     timerId = window.setInterval(() => {
         now.value = Date.now();
     }, 1000);
@@ -54,114 +101,157 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    if (timerId) {
-        window.clearInterval(timerId);
-    }
-    if (pollId) {
-        window.clearInterval(pollId);
-    }
+    if (timerId) window.clearInterval(timerId);
+    if (pollId) window.clearInterval(pollId);
 });
 
-const queueCount = computed(() => props.orders.length);
-
-const minutesAgo = (createdAt: string) => {
-    const diffMs = Math.max(0, now.value - new Date(createdAt).getTime());
-    const diffMinutes = Math.floor(diffMs / 60000);
-    return diffMinutes;
-};
-
-const paymentLabel = (method: 'cash' | 'khqr') => (method === 'cash' ? 'Cash' : 'KHQR');
-
-const isCriticalModifier = (modifier: string) => {
-    const value = modifier.toLowerCase();
-    return value.includes('% sugar') || value.includes('ice');
-};
-
-const completeOrder = (orderId: number) => {
-    if (completingOrderId.value) {
-        return;
-    }
-
-    completingOrderId.value = orderId;
-
-    router.patch(route('orders.complete', orderId), undefined, {
-        preserveScroll: true,
-        onFinish: () => {
-            completingOrderId.value = null;
-        },
-    });
-};
+watch(
+    () => props.orders,
+    (newOrders) => {
+        if (selectedOrderId.value !== null && !newOrders.find(o => o.id === selectedOrderId.value)) {
+            selectedOrderId.value = newOrders.length > 0 ? newOrders[0].id : null;
+        }
+    },
+);
 </script>
 
 <template>
-    <Head title="Barista Queue" />
+    <Head title="Barista KDS" />
 
-    <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="min-h-full bg-gradient-to-br from-rose-50 via-white to-sky-50 p-4 md:p-6">
-            <div class="mx-auto max-w-7xl">
-                <header class="mb-5 rounded-2xl border border-rose-100 bg-white p-5 shadow-sm">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-rose-700">Kitchen Display</p>
-                    <div class="mt-2 flex items-center justify-between gap-3">
-                        <h1 class="text-2xl font-bold text-slate-900">Barista Live Order Queue</h1>
-                        <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                            {{ queueCount }} preparing
+    <div class="flex h-screen overflow-hidden bg-slate-100">
+        <!-- Left Queue Sidebar (35%) -->
+        <aside class="flex w-[35%] min-w-[340px] flex-col border-r border-slate-200 bg-white">
+            <header class="border-b border-slate-200 px-5 py-4">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-rose-700">Kitchen Display</p>
+                <div class="mt-1 flex items-center justify-between">
+                    <h1 class="text-xl font-bold text-slate-900">Order Queue</h1>
+                    <span class="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">
+                        {{ queueCount }} active
+                    </span>
+                </div>
+            </header>
+
+            <div v-if="orders.length" class="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+                <button
+                    v-for="order in orders"
+                    :key="order.id"
+                    type="button"
+                    class="w-full rounded-xl border-2 p-4 text-left shadow-sm transition hover:shadow-md"
+                    :class="
+                        selectedOrderId === order.id
+                            ? 'border-emerald-500 bg-emerald-50 shadow-md'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                    "
+                    @click="selectedOrderId = order.id"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Order #{{ order.id }}</p>
+                            <p class="mt-0.5 text-2xl font-black text-slate-900">{{ itemCountFor(order) }} items</p>
+                        </div>
+                        <span
+                            class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold"
+                            :class="order.payment_method === 'khqr' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'"
+                        >
+                            {{ paymentLabel(order.payment_method) }}
                         </span>
                     </div>
-                </header>
+                    <p class="mt-3 text-sm font-semibold text-slate-600">
+                        <span class="inline-block w-2 h-2 rounded-full mr-1.5" :class="minutesAgoCritical(order.created_at) ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'"></span>
+                        {{ elapsed(order.created_at) }}
+                    </p>
+                </button>
+            </div>
 
-                <div v-if="orders.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    <article v-for="order in orders" :key="order.id" class="flex min-h-[320px] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                        <div class="mb-3 flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                            <div>
-                                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Order #{{ order.id }}</p>
-                                <p class="mt-1 text-lg font-bold text-slate-900">{{ minutesAgo(order.created_at) }}m ago</p>
-                            </div>
-                            <span
-                                class="rounded-full px-2.5 py-1 text-xs font-bold"
-                                :class="order.payment_method === 'khqr' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'"
-                            >
-                                {{ paymentLabel(order.payment_method) }}
-                            </span>
-                        </div>
-
-                        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-                            <div v-for="item in order.items" :key="item.id" class="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                                <p class="text-lg font-extrabold leading-tight text-slate-900">{{ item.quantity }}x {{ item.product.name }}</p>
-
-                                <ul v-if="item.selected_modifiers?.length" class="mt-2 space-y-1">
-                                    <li
-                                        v-for="modifier in item.selected_modifiers"
-                                        :key="`${item.id}-${modifier}`"
-                                        class="text-sm"
-                                        :class="isCriticalModifier(modifier) ? 'font-bold text-rose-700' : 'text-slate-700'"
-                                    >
-                                        - {{ modifier }}
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        <button
-                            type="button"
-                            class="mt-4 rounded-xl px-4 py-3 text-sm font-bold text-white transition"
-                            :class="
-                                completingOrderId === order.id
-                                    ? 'cursor-not-allowed bg-slate-400'
-                                    : 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99]'
-                            "
-                            :disabled="completingOrderId === order.id"
-                            @click="completeOrder(order.id)"
-                        >
-                            {{ completingOrderId === order.id ? 'Updating...' : 'Mark as Completed' }}
-                        </button>
-                    </article>
-                </div>
-
-                <div v-else class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                    <p class="text-lg font-semibold text-slate-900">Queue is clear</p>
-                    <p class="mt-1 text-sm text-slate-500">No drinks are currently in preparing status.</p>
+            <div v-else class="flex flex-1 items-center justify-center px-4">
+                <div class="text-center">
+                    <p class="text-lg font-bold text-slate-900">Queue is clear</p>
+                    <p class="mt-1 text-sm text-slate-500">No drinks are currently preparing.</p>
                 </div>
             </div>
+        </aside>
+
+        <!-- Main Workspace Panel (65%) -->
+        <div class="flex flex-1 flex-col min-w-0">
+            <!-- Empty State -->
+            <div v-if="!selectedOrder" class="flex flex-1 items-center justify-center px-6">
+                <div class="max-w-md text-center">
+                    <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-200">
+                        <svg class="h-8 w-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                        </svg>
+                    </div>
+                    <p class="text-xl font-bold text-slate-900">Select an order to begin preparing</p>
+                    <p class="mt-2 text-sm text-slate-500">Choose an order from the queue on the left to view its contents and mark it as served.</p>
+                </div>
+            </div>
+
+            <!-- Active Prep View -->
+            <div v-else class="flex flex-1 flex-col min-w-0">
+                <div class="flex-1 overflow-y-auto px-6 py-6">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Order #{{ selectedOrder.id }}</p>
+                            <h2 class="mt-1 text-3xl font-black text-slate-900">{{ itemCountFor(selectedOrder) }} Items</h2>
+                        </div>
+                        <span
+                            class="shrink-0 rounded-full px-3 py-1.5 text-sm font-bold"
+                            :class="selectedOrder.payment_method === 'khqr' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'"
+                        >
+                            {{ paymentLabel(selectedOrder.payment_method) }}
+                        </span>
+                    </div>
+
+                    <div class="mt-2">
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">
+                            <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+                            {{ elapsed(selectedOrder.created_at) }}
+                        </span>
+                    </div>
+
+                    <div class="mt-6 space-y-4">
+                        <div v-for="item in selectedOrder.items" :key="item.id" class="rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-sm">
+                            <div class="flex items-start gap-4">
+                                <span class="shrink-0 text-5xl font-black text-rose-600">{{ item.quantity }}x</span>
+                                <div class="min-w-0">
+                                    <p class="text-2xl font-extrabold leading-tight text-slate-900">{{ item.product.name }}</p>
+                                    <div v-if="item.selected_modifiers?.length" class="mt-3 flex flex-wrap gap-2">
+                                        <span
+                                            v-for="modifier in item.selected_modifiers"
+                                            :key="`${item.id}-${modifier}`"
+                                            class="rounded-lg border px-3 py-1.5 text-sm font-bold"
+                                            :class="modifierBadgeClass(modifier)"
+                                        >
+                                            {{ modifier }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Action Bar -->
+                <footer class="border-t border-slate-200 bg-white px-6 py-4">
+                    <button
+                        type="button"
+                        :disabled="completingOrderId !== null"
+                        class="w-full rounded-xl px-6 py-4 text-lg font-black tracking-wide text-white transition active:scale-[0.98]"
+                        :class="
+                            completingOrderId !== null
+                                ? 'cursor-not-allowed bg-slate-400'
+                                : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-xl'
+                        "
+                        @click="completeOrder"
+                    >
+                        <span v-if="completingOrderId !== null" class="inline-flex items-center gap-2">
+                            <span class="h-5 w-5 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
+                            UPDATING...
+                        </span>
+                        <span v-else>MARK AS SERVED / BUMP</span>
+                    </button>
+                </footer>
+            </div>
         </div>
-    </AppLayout>
+    </div>
 </template>
