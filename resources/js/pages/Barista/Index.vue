@@ -16,6 +16,7 @@ interface OrderItem {
 
 interface Order {
     id: number;
+    daily_number: number | null;
     payment_method: 'cash' | 'khqr';
     status: 'preparing' | 'ready';
     created_at: string;
@@ -238,7 +239,7 @@ watch(
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <p class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Order #{{ order.id }}</p>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Order #{{ order.daily_number ?? order.id }}</p>
                                     <p class="mt-0.5 text-2xl font-black text-slate-900">{{ itemCountFor(order) }} items</p>
                                 </div>
                                 <span
@@ -266,7 +267,7 @@ watch(
                             class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3"
                         >
                             <div>
-                                <p class="text-sm font-bold text-emerald-900">Order #{{ order.id }}</p>
+                                <p class="text-sm font-bold text-emerald-900">Order #{{ order.daily_number ?? order.id }}</p>
                                 <p class="text-xs text-emerald-700">{{ itemCountFor(order) }} items &middot; {{ paymentLabel(order.payment_method) }}</p>
                             </div>
                             <button
@@ -311,7 +312,7 @@ watch(
                 <div class="flex-1 overflow-y-auto px-6 py-6">
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Order #{{ selectedOrder.id }}</p>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Order #{{ selectedOrder.daily_number ?? selectedOrder.id }}</p>
                             <h2 class="mt-1 text-3xl font-black text-slate-900">{{ itemCountFor(selectedOrder) }} Items</h2>
                         </div>
                         <span

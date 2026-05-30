@@ -409,7 +409,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         },
         {
             onSuccess: () => {
-                const orderNumber = page.props.flash?.orderId ?? receiptData.value?.orderRef ?? '';
+                const orderNumber = page.props.flash?.dailyNumber ?? receiptData.value?.orderRef ?? '';
                 // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();

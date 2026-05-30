@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 interface Order {
     id: number;
+    daily_number: number | null;
     status: 'preparing' | 'ready';
     created_at: string;
     updated_at: string;
@@ -65,7 +66,7 @@ onUnmounted(() => {
                         :key="order.id"
                         class="flex aspect-square items-center justify-center rounded-2xl border-2 border-slate-700 bg-slate-900 shadow-lg"
                     >
-                        <span class="text-6xl font-black tracking-tight text-slate-100">{{ order.id }}</span>
+                        <span class="text-6xl font-black tracking-tight text-slate-100">{{ order.daily_number ?? order.id }}</span>
                     </div>
                 </div>
                 <div v-else class="mt-20 text-center">
@@ -91,7 +92,7 @@ onUnmounted(() => {
                         :key="order.id"
                         class="flex aspect-square animate-pulse items-center justify-center rounded-2xl border-2 border-emerald-500/40 bg-emerald-900/20 shadow-[0_0_30px_rgba(52,211,153,0.15)]"
                     >
-                        <span class="text-7xl font-black tracking-tight text-emerald-400">{{ order.id }}</span>
+                        <span class="text-7xl font-black tracking-tight text-emerald-400">{{ order.daily_number ?? order.id }}</span>
                     </div>
                 </div>
                 <div v-else class="mt-20 text-center">

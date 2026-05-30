@@ -125,3 +125,10 @@ All primary scope milestones are Successfully Completed and Verified.
 - Added 200ms `setTimeout` handshake delay on POSDisplay mount to ensure channel is ready before requesting initial state.
 - Updated template to derive display state from simple refs (success → payment → cart/idle).
 - Committed with message: `Fix: Standardize dynamic broadcast channel identifiers and layout trackers`.
+- Added `daily_number` column to orders table via migration.
+- OrderController calculates daily_number as `today's order count + 1` inside the DB transaction before creation.
+- Added `daily_number` to Order model fillable.
+- Passed `dailyNumber` via Inertia flash from controller; POS/Index.vue reads `page.props.flash?.dailyNumber` for `currentOrderNumber`.
+- Updated Barista/Index.vue Order interface with `daily_number`; all three "Order #" displays fall back to `order.id` if `daily_number` is null.
+- Updated PickupController to select `daily_number`; Customer/Pickup.vue displays `order.daily_number ?? order.id`.
+- Committed with message: `Feature: Overhaul order numbering with a daily rolling sequence across POS, KDS, and Pickup views`.

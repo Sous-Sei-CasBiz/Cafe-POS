@@ -15,6 +15,7 @@ class Order extends Model
         'exchange_rate',
         'payment_method',
         'status',
+        'daily_number',
     ];
 
     protected $casts = [

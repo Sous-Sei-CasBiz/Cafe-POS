@@ -20,7 +20,7 @@ class PickupController extends Controller
             ->whereIn('status', ['preparing', 'ready'])
             ->whereDate('created_at', Carbon::today())
             ->orderBy('created_at', 'asc')
-            ->get(['id', 'status', 'created_at', 'updated_at']);
+            ->get(['id', 'daily_number', 'status', 'created_at', 'updated_at']);
 
         return Inertia::render('Customer/Pickup', [
             'orders' => $orders,

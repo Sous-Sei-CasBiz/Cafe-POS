@@ -32,8 +32,11 @@ class OrderController extends Controller
             return to_route('pos.index')->withErrors(['checkout' => 'No user exists to assign the order.']);
         }
 
-        $orderId = null;
-        DB::transaction(function () use ($validated, $userId, &$orderId) {
+        $dailyNumber = null;
+        DB::transaction(function () use ($validated, $userId, &$dailyNumber) {
+            $todayCount = Order::query()->whereDate('created_at', today())->count();
+            $dailyNumber = $todayCount + 1;
+
             $order = Order::query()->create([
                 'user_id' => $userId,
                 'total_usd' => $validated['total_usd'],
@@ -41,9 +44,8 @@ class OrderController extends Controller
                 'exchange_rate' => $validated['exchange_rate'],
                 'payment_method' => $validated['payment_method'],
                 'status' => 'preparing',
+                'daily_number' => $dailyNumber,
             ]);
-
-            $orderId = $order->id;
 
             foreach ($validated['cart'] as $item) {
                 $unitPrice = (float) $item['base_price_usd'] + (float) ($item['modifier_adjustment_usd'] ?? 0);
@@ -60,7 +62,7 @@ class OrderController extends Controller
             }
         });
 
-        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue')->with('orderId', $orderId);
+        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue')->with('dailyNumber', $dailyNumber);
     }
 
     public function complete(Order $order): RedirectResponse
