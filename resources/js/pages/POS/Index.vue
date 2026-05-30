@@ -323,6 +323,12 @@ const closePaymentModal = () => {
     showPaymentModal.value = false;
 };
 
+const printReceipt = () => {
+    setTimeout(() => {
+        window.print();
+    }, 50);
+};
+
 const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
     const effectivePaymentMethod: PaymentMethod = forcedPaymentMethod === 'cash' || forcedPaymentMethod === 'khqr' ? forcedPaymentMethod : paymentMethod.value;
 
@@ -375,6 +381,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 closePaymentModal();
                 receiptData.value = null;
                 localSuccessMessage.value = page.props.flash?.success ?? 'Order Completed Successfully';
+                alert('Order processed and receipt sent to printer!');
                 setTimeout(() => {
                     localSuccessMessage.value = '';
                 }, 2500);
