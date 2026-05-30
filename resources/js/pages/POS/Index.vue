@@ -2,7 +2,7 @@
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 interface Modifier {
@@ -64,6 +64,7 @@ const cashReceivedKhr = ref<string>('');
 const isSubmittingOrder = ref(false);
 const localSuccessMessage = ref('');
 const networkError = ref<string | null>(null);
+const isOffline = ref(!navigator.onLine);
 const page = usePage<POSPageProps>();
 const paymentReference = ref('');
 const receiptData = ref<{
@@ -74,6 +75,19 @@ const receiptData = ref<{
     paymentMethod: string;
     orderRef: string;
 } | null>(null);
+
+const handleOnline = () => { isOffline.value = false; };
+const handleOffline = () => { isOffline.value = true; };
+
+onMounted(() => {
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+});
+
+onUnmounted(() => {
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
+});
 
 const singleChoiceGroupNames = new Set(['Size', 'Sweetness Level', 'Ice Level']);
 
@@ -316,6 +330,11 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         return;
     }
 
+    if (isOffline.value) {
+        networkError.value = 'You are currently offline. Check your network connection and try again. Your cart has been preserved.';
+        return;
+    }
+
     networkError.value = null;
     isSubmittingOrder.value = true;
 
@@ -366,6 +385,12 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
             },
             onFinish: () => {
                 isSubmittingOrder.value = false;
+                if (!navigator.onLine) {
+                    isOffline.value = true;
+                    if (!networkError.value) {
+                        networkError.value = 'Network connection lost during submission. Your cart has been preserved.';
+                    }
+                }
             },
         },
     );
@@ -444,6 +469,10 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
             <aside class="flex h-full min-h-0 flex-col bg-slate-50 lg:col-span-3">
                 <header class="border-b border-slate-200 px-4 py-4 sm:px-5">
                     <h2 class="text-xl font-bold text-slate-900">Current Order</h2>
+                    <div v-if="isOffline" class="mt-2 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-100 px-3 py-2 text-xs font-semibold text-rose-800">
+                        <span class="h-2 w-2 rounded-full bg-rose-600 animate-pulse"></span>
+                        <span>Offline Mode - Checkout Disabled</span>
+                    </div>
                 </header>
 
                 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
@@ -501,12 +530,15 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         </div>
                         <p class="mt-3 text-sm font-semibold text-slate-900">Total: {{ formatUsd(totalUsd) }} / {{ formatKhr(totalKhr) }}</p>
                     </div>
+                    <div v-if="isOffline && cart.length" class="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-center text-xs font-medium text-rose-700">
+                        Cannot checkout while offline. Reconnect to continue.
+                    </div>
                     <button
                         type="button"
-                        :disabled="cart.length === 0"
+                        :disabled="cart.length === 0 || isOffline"
                         class="mt-4 w-full rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
                         :class="
-                            cart.length
+                            cart.length && !isOffline
                                 ? 'bg-emerald-600 hover:bg-emerald-700'
                                 : 'cursor-not-allowed bg-slate-300 opacity-80'
                         "
@@ -687,11 +719,13 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
 
                                 <button
                                     type="button"
-                                    class="mt-4 w-full rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-sky-800"
-                                    :disabled="isSubmittingOrder"
+                                    class="mt-4 w-full rounded-lg px-3 py-2 text-sm font-semibold text-white transition"
+                                    :class="isOffline ? 'cursor-not-allowed bg-slate-400' : 'bg-sky-700 hover:bg-sky-800'"
+                                    :disabled="isSubmittingOrder || isOffline"
                                     @click="submitOrder('khqr')"
                                 >
-                                    [Dev] Simulate Successful Scan
+                                    <span v-if="isOffline">Offline - Unavailable</span>
+                                    <span v-else>[Dev] Simulate Successful Scan</span>
                                 </button>
                             </div>
                         </div>
@@ -699,6 +733,9 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 </div>
 
                 <footer class="border-t border-slate-200 bg-white p-4">
+                    <div v-if="isOffline" class="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-center text-xs font-medium text-rose-700">
+                        Cannot checkout while offline. Reconnect to continue.
+                    </div>
                     <div class="grid grid-cols-2 gap-2">
                         <button
                             type="button"
@@ -709,15 +746,16 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         </button>
                         <button
                             type="button"
-                            :disabled="!canCompleteOrder || isSubmittingOrder"
+                            :disabled="!canCompleteOrder || isSubmittingOrder || isOffline"
                             class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
-                            :class="canCompleteOrder && !isSubmittingOrder ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                            :class="canCompleteOrder && !isSubmittingOrder && !isOffline ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
                             @click="submitOrder()"
                         >
                             <span v-if="isSubmittingOrder" class="inline-flex items-center gap-2">
                                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
                                 Processing...
                             </span>
+                            <span v-else-if="isOffline">Offline</span>
                             <span v-else>Complete Order</span>
                         </button>
                     </div>

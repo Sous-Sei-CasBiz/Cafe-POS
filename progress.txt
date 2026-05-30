@@ -75,6 +75,16 @@ Completed Work
 - Preserved 5-second background polling via router.reload with preserveScroll to stream POS orders into sidebar without resetting workspace.
 - Action bar with "MARK AS SERVED / BUMP" button for status bump via Inertia patch.
 - Committed with message: `Refactor: Overhaul Barista KDS to full-screen master-detail layout with automatic queue progression`.
+- Created shared `resources/js/lib/format.ts` utility with `formatUsd`, `formatKhrRate`, and `formatKhr` (with ៛ symbol, configurable rounding to nearest 100៛).
+- Standardized currency formatting across POS, Reports, and Menu pages to use shared `@/lib/format` helpers.
+- Implemented hidden 80mm thermal print receipt template in POS page with `@media print` isolation, featuring: store header, date/time, order ref, line-item Qty/Item/Amount breakdown, and dual-currency USD/KHR grand totals.
+- Wired `window.print()` to fire on successful order completion (both Cash and KHQR) before cart clear, using saved `receiptData` snapshot.
+- Built network error boundary: `networkError` ref, animated rose-tone banner with Retry button dismissing via `&times;`, preserving cart data on failure.
+- Committed with message: `Feature: Implement 80mm thermal print utility, strict KHR rounding filters, and robust network error boundaries`.
 
-Next Task
-- Add order-level printing/invoice generation: implement receipt printing (ESC/POS or browser print) for completed orders and add a printable order summary component.
+All primary scope milestones are Successfully Completed and Verified.
+- Upgraded POS checkout with `navigator.onLine` offline detection: added `isOffline` ref, `online`/`offline` event listeners via `onMounted`/`onUnmounted`, and persistent red badge indicator in sidebar header.
+- Added pre-submit offline guard in `submitOrder` that blocks checkout and sets a clear error message when offline.
+- Added `navigator.onLine` check in `onFinish` to detect hard network disconnects during submission and preserve cart.
+- Disabled all checkout buttons (Proceed to Payment, Complete Order, KHQR Simulate) when offline with contextual messaging.
+- Committed with message: `Fix: Implement strict offline network detection and form submission error boundaries`.
