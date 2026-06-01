@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -43,6 +43,7 @@ type PaymentMethod = 'cash' | 'khqr';
 interface POSPageProps {
     flash?: {
         success?: string;
+        daily_number?: number | string;
     };
 }
 
@@ -66,7 +67,6 @@ const isSubmittingOrder = ref(false);
 const localSuccessMessage = ref('');
 const networkError = ref<string | null>(null);
 const isOffline = ref(!navigator.onLine);
-const page = usePage<POSPageProps>();
 const paymentReference = ref('');
 const receiptData = ref<{
     items: { name: string; quantity: number; options: string[]; unitPrice: number; subtotal: number }[];
@@ -421,13 +421,14 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
             })),
         },
         {
-            onSuccess: () => {
-                const orderNumber = page.props.flash?.dailyNumber ?? receiptData.value?.orderRef ?? '';
+            onSuccess: (page) => {
+                const successPage = page as { props?: POSPageProps };
+                const orderNumber = successPage.props?.flash?.daily_number;
                 // printReceipt(); // Temporarily disabled for testing
                 cart.value = [];
                 closePaymentModal();
                 receiptData.value = null;
-                currentOrderNumber.value = String(orderNumber);
+                currentOrderNumber.value = orderNumber ? String(orderNumber) : null;
                 broadcastState();
                 const displayMsg = orderNumber ? `Order #${orderNumber} Sent to Customer Display` : 'Order Completed Successfully';
                 localSuccessMessage.value = displayMsg;

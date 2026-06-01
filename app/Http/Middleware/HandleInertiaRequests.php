@@ -46,6 +46,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'role' => $request->user()?->role,
             ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('flash.success') ?? $request->session()->get('success'),
+                'daily_number' => fn () => $request->session()->get('flash.daily_number') ?? $request->session()->get('daily_number'),
+            ],
         ]);
     }
 }

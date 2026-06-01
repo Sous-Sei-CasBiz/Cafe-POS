@@ -62,7 +62,10 @@ class OrderController extends Controller
             }
         });
 
-        return to_route('pos.index')->with('success', 'Order Submitted to Barista Queue')->with('dailyNumber', $dailyNumber);
+        return to_route('pos.index')->with('flash', [
+            'success' => 'Order created successfully!',
+            'daily_number' => $dailyNumber,
+        ]);
     }
 
     public function complete(Order $order): RedirectResponse

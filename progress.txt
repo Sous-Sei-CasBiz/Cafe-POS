@@ -157,3 +157,6 @@ All primary scope milestones are Successfully Completed and Verified.
 - Enhanced `/pickup` ready-column lifecycle with in-template auto-fade transition: ready orders remain visible for exactly 2 minutes, then smoothly slide out.
 - Synced customer display payload naming to daily rolling sequence semantics by broadcasting `completedDailyNumber` and rendering high-visibility confirmation number in `resources/js/pages/Customer/POSDisplay.vue`.
 - Operational upgrade cycle complete for register terminals, kitchen display monitors, and customer-facing screens.
+- Fixed POS display number mismatch by flashing `daily_number` from `OrderController@store` and mapping cashier success state strictly to `flash.daily_number` before BroadcastChannel publish.
+- Extended Inertia shared props in `HandleInertiaRequests` to expose `flash.success` and `flash.daily_number` reliably on redirect responses.
+- Confirmed `/pos-display` success screen continues rendering the short sequence with hashtag format (`#{{ completedDailyNumber }}`) to match `/pickup` numbering.
