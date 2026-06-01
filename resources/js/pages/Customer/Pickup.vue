@@ -86,7 +86,7 @@ onUnmounted(() => {
             </div>
 
             <div class="flex flex-1 items-start justify-center overflow-y-auto px-6 py-8">
-                <div v-if="readyOrders.length" class="grid w-full max-w-2xl grid-cols-2 gap-6">
+                <TransitionGroup v-if="readyOrders.length" name="ready-fade" tag="div" class="grid w-full max-w-2xl grid-cols-2 gap-6">
                     <div
                         v-for="order in readyOrders"
                         :key="order.id"
@@ -94,7 +94,7 @@ onUnmounted(() => {
                     >
                         <span class="text-7xl font-black tracking-tight text-emerald-400">{{ order.daily_number ?? order.id }}</span>
                     </div>
-                </div>
+                </TransitionGroup>
                 <div v-else class="mt-20 text-center">
                     <p class="text-2xl font-bold text-slate-600">All orders served</p>
                     <p class="mt-2 text-sm text-slate-700">Ready orders will appear here.</p>
@@ -103,3 +103,14 @@ onUnmounted(() => {
         </div>
     </div>
 </template>
+
+<style scoped>
+.ready-fade-leave-active {
+    transition: all 0.55s ease;
+}
+
+.ready-fade-leave-to {
+    opacity: 0;
+    transform: translateX(40px) scale(0.96);
+}
+</style>

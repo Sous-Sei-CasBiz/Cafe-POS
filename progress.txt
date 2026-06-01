@@ -142,3 +142,18 @@ All primary scope milestones are Successfully Completed and Verified.
 - Expanded `ReportController@index` transaction payload to include all completed records needed for client-side filtering/export.
 - Fixed Admin Menu form mutation bug by restoring strict create defaults before opening Add Product modal (`form.defaults(...)` + `form.reset()`).
 - Refactored Admin Menu page into a compact datatable layout with image thumbnail column (`h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm`) and action/status controls.
+- Phase 2 started: refactored `Admin\ReportController@index` to support validated server-side filters (`start_date`, `end_date`, `month`) and scalable pagination (`per_page`, `page`).
+- Added filtered aggregate totals computed server-side for the active report scope (count, USD sum, KHR sum) to avoid page-only math.
+- Updated `resources/js/pages/Admin/Reports/Index.vue` to use backend-driven filtering state + pagination controls (Prev/Next) via Inertia query params.
+- Retained client-side CSV/PDF export while scoping export rows to the currently paginated/filter result set.
+- Added database performance migration `2026_06_01_120000_add_reporting_indexes_to_orders_table.php` with composite indexes for report queries: (`status`,`created_at`) and (`status`,`payment_method`,`created_at`).
+- Verification complete: `npm run build` passed and `php artisan test --testsuite=Feature --stop-on-failure` passed (26 tests).
+- Front-of-house POS upgrade: added product thumbnail rendering in register product cards with a dedicated aspect-ratio image frame and fallback placeholder in `resources/js/pages/POS/Index.vue`.
+- Refined POS micro-interactions with softer hover states (`hover:bg-slate-50/60`, `hover:shadow-sm`, `duration-200`, subtle lift transform) for cleaner tactile behavior.
+- Improved cart readability by normalizing size modifiers to customer-friendly labels (`Regular Size`, `Large Size`) in checkout sidebar option text.
+- Improved KHQR clarity by adding explicit dual-currency total line in payment modal: USD and KHR shown side-by-side with bold emphasis.
+- Streamlined KDS workflow in `resources/js/pages/Barista/Index.vue` by removing manual hand-over action and using a single `MARK AS SERVED / BUMP` action path.
+- Updated KDS queue behavior to keep operator focus on `preparing` tickets only, with automatic next-ticket selection after bump.
+- Enhanced `/pickup` ready-column lifecycle with in-template auto-fade transition: ready orders remain visible for exactly 2 minutes, then smoothly slide out.
+- Synced customer display payload naming to daily rolling sequence semantics by broadcasting `completedDailyNumber` and rendering high-visibility confirmation number in `resources/js/pages/Customer/POSDisplay.vue`.
+- Operational upgrade cycle complete for register terminals, kitchen display monitors, and customer-facing screens.

@@ -6,7 +6,7 @@ import { formatKhr, formatUsd } from '@/lib/format';
 const cart = ref<any[]>([]);
 const isPaying = ref(false);
 const khqrData = ref<string | null>(null);
-const completedOrderNumber = ref<string | null>(null);
+const completedDailyNumber = ref<string | null>(null);
 
 const displayItems = computed(() =>
     cart.value.map((item: any) => ({
@@ -52,7 +52,7 @@ onMounted(() => {
             cart.value = event.data.cart || [];
             isPaying.value = event.data.isPaying || false;
             khqrData.value = event.data.khqrData || null;
-            completedOrderNumber.value = event.data.completedOrderNumber || null;
+            completedDailyNumber.value = event.data.completedDailyNumber || null;
         }
     };
 
@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
 
     <div class="flex h-screen w-screen overflow-hidden bg-slate-950 text-white">
         <!-- SUCCESS STATE -->
-        <template v-if="completedOrderNumber">
+        <template v-if="completedDailyNumber">
             <div class="flex w-full flex-col items-center justify-center p-12 text-center">
                 <div class="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/20">
                     <svg class="h-14 w-14 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
                     Your Order Number is:
                 </p>
                 <p class="mt-4 text-8xl font-black tracking-tight text-emerald-400">
-                    #{{ completedOrderNumber }}
+                    #{{ completedDailyNumber }}
                 </p>
                 <p class="mt-8 text-xl text-slate-500">Please watch the pickup monitor.</p>
             </div>

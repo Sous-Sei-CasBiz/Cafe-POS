@@ -16,6 +16,7 @@ interface Product {
     id: number;
     name: string;
     base_price_usd: string;
+    image_url: string | null;
     is_active: boolean;
     modifiers: Modifier[];
 }
@@ -91,7 +92,7 @@ const broadcastState = () => {
         cart: JSON.parse(JSON.stringify(cart.value || [])),
         isPaying: !!showPaymentModal.value,
         khqrData: activeKhqrCode.value || null,
-        completedOrderNumber: currentOrderNumber.value || null,
+        completedDailyNumber: currentOrderNumber.value || null,
     };
     console.log('POS Cashier Broadcasting Payload:', payload);
     posChannel.postMessage(payload);
@@ -305,6 +306,18 @@ const canCompleteOrder = computed(() => {
     return isCashCovered.value && totalUsd.value > 0;
 });
 const khqrAmountKhr = computed(() => Math.max(totalKhr.value, 0));
+const khqrAmountUsd = computed(() => Number(totalUsd.value.toFixed(2)));
+
+const formatCartOptions = (options: string[]) => {
+    return options
+        .map((option) => {
+            const value = option.trim().toLowerCase();
+            if (value === 'regular') return 'Regular Size';
+            if (value === 'large') return 'Large Size';
+            return option;
+        })
+        .join(', ');
+};
 
 const buildTlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
 
@@ -492,12 +505,16 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         <article
                             v-for="product in filteredProducts"
                             :key="product.id"
-                            class="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]"
+                            class="group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 transform hover:-translate-y-0.5 hover:bg-slate-50/60 hover:shadow-sm active:scale-[0.99]"
                             @click="addToCart(product)"
                         >
+                            <div class="relative mb-3 aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
+                                <img v-if="product.image_url" :src="product.image_url" :alt="product.name" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
+                                <div v-else class="flex h-full w-full items-center justify-center text-xs font-semibold uppercase tracking-wide text-slate-500">No Image</div>
+                            </div>
                             <h2 class="line-clamp-2 text-base font-semibold text-slate-900">{{ product.name }}</h2>
-                            <p class="mt-2 text-lg font-bold text-emerald-700">{{ formatUsd(product.base_price_usd) }}</p>
-                            <p class="mt-3 text-xs font-medium text-slate-500">
+                            <p class="mt-1.5 text-lg font-bold text-emerald-700">{{ formatUsd(product.base_price_usd) }}</p>
+                            <p class="mt-2 text-xs font-medium text-slate-500">
                                 {{ product.modifiers.length ? `${product.modifiers.length} modifiers available` : 'No modifiers' }}
                             </p>
                         </article>
@@ -524,7 +541,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <h3 class="text-sm font-semibold text-slate-900">{{ item.name }}</h3>
-                                    <p v-if="item.selected_options.length" class="mt-1 text-xs text-slate-500">{{ item.selected_options.join(', ') }}</p>
+                                    <p v-if="item.selected_options.length" class="mt-1 text-xs text-slate-500">{{ formatCartOptions(item.selected_options) }}</p>
                                     <p class="mt-1 text-sm font-medium text-emerald-700">{{ formatUsd(itemSubtotalUsd(item)) }}</p>
                                 </div>
                                 <button
@@ -751,6 +768,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                                 <p class="mt-2 text-center text-lg font-bold text-slate-900">Cafe POS Demo</p>
                                 <p class="mt-1 text-center text-xs text-slate-600">Order ID: {{ paymentReference }}</p>
                                 <p class="mt-3 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(khqrAmountKhr) }}</p>
+                                <p class="mt-2 text-center text-sm font-bold text-slate-900">Total Amount: {{ formatUsd(khqrAmountUsd) }} / {{ formatKhr(khqrAmountKhr) }}</p>
 
                                 <div class="mt-4 flex justify-center">
                                     <div class="rounded-xl border border-slate-200 bg-white p-2">

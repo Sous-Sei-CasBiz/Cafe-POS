@@ -41,7 +41,6 @@ const selectedOrder = computed(() => {
 
 const queueCount = computed(() => props.orders.length);
 const preparingOrders = computed(() => props.orders.filter(o => o.status === 'preparing'));
-const readyOrders = computed(() => props.orders.filter(o => o.status === 'ready'));
 
 const itemCountFor = (order: Order) => order.items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -115,7 +114,7 @@ const restoreOrder = () => {
     });
 };
 
-const markAsReady = () => {
+const markAsServed = () => {
     if (!selectedOrder.value || completingOrderId.value) return;
     const orderId = selectedOrder.value.id;
     completingOrderId.value = orderId;
@@ -128,24 +127,7 @@ const markAsReady = () => {
                 clearUndo();
             }, 10000);
             const next = preparingOrders.value.find(o => o.id !== orderId);
-            selectedOrderId.value = next?.id ?? readyOrders.value[0]?.id ?? null;
-        },
-        onFinish: () => {
-            completingOrderId.value = null;
-        },
-    });
-};
-
-const handoverOrder = () => {
-    if (!selectedOrder.value || completingOrderId.value) return;
-    const orderId = selectedOrder.value.id;
-    completingOrderId.value = orderId;
-
-    router.patch(route('orders.handover', orderId), undefined, {
-        preserveScroll: true,
-        onSuccess: () => {
-            const next = readyOrders.value.find(o => o.id !== orderId);
-            selectedOrderId.value = next?.id ?? preparingOrders.value[0]?.id ?? null;
+            selectedOrderId.value = next?.id ?? null;
         },
         onFinish: () => {
             completingOrderId.value = null;
@@ -157,8 +139,8 @@ let timerId: number | undefined;
 let pollId: number | undefined;
 
 onMounted(() => {
-    if (props.orders.length > 0 && selectedOrderId.value === null) {
-        selectedOrderId.value = props.orders[0].id;
+    if (preparingOrders.value.length > 0 && selectedOrderId.value === null) {
+        selectedOrderId.value = preparingOrders.value[0].id;
     }
 
     timerId = window.setInterval(() => {
@@ -185,7 +167,8 @@ watch(
             playChime();
         }
         if (selectedOrderId.value !== null && !newOrders.find(o => o.id === selectedOrderId.value)) {
-            selectedOrderId.value = newOrders.length > 0 ? newOrders[0].id : null;
+            const nextPreparing = newOrders.find(o => o.status === 'preparing');
+            selectedOrderId.value = nextPreparing ? nextPreparing.id : null;
         }
     },
 );
@@ -209,7 +192,7 @@ watch(
                     v-if="lastBumpedOrderId !== null"
                     class="mt-3 flex items-center justify-between rounded-lg bg-slate-800 px-4 py-2.5 text-sm text-white shadow-md"
                 >
-                    <span class="font-medium">Order marked as ready.</span>
+                    <span class="font-medium">Order marked as served.</span>
                     <button
                         type="button"
                         class="rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:scale-95"
@@ -254,31 +237,6 @@ watch(
                                 {{ elapsed(order.created_at) }}
                             </p>
                         </button>
-                    </div>
-                </div>
-
-                <!-- Ready for Pickup -->
-                <div v-if="readyOrders.length" class="mt-6">
-                    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.15em] text-emerald-600">Ready for Pickup</p>
-                    <div class="space-y-2">
-                        <div
-                            v-for="order in readyOrders"
-                            :key="'ready-'+order.id"
-                            class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3"
-                        >
-                            <div>
-                                <p class="text-sm font-bold text-emerald-900">Order #{{ order.daily_number ?? order.id }}</p>
-                                <p class="text-xs text-emerald-700">{{ itemCountFor(order) }} items &middot; {{ paymentLabel(order.payment_method) }}</p>
-                            </div>
-                            <button
-                                type="button"
-                                class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 active:scale-95"
-                                :disabled="completingOrderId !== null"
-                                @click="selectedOrderId = order.id"
-                            >
-                                Handed Over
-                            </button>
-                        </div>
                     </div>
                 </div>
 
@@ -355,7 +313,6 @@ watch(
                 <!-- Bottom Action Bar -->
                 <footer class="border-t border-slate-200 bg-white px-6 py-4">
                     <button
-                        v-if="selectedOrder.status === 'preparing'"
                         type="button"
                         :disabled="completingOrderId !== null"
                         class="w-full rounded-xl px-6 py-4 text-lg font-black tracking-wide text-white transition active:scale-[0.98]"
@@ -364,31 +321,13 @@ watch(
                                 ? 'cursor-not-allowed bg-slate-400'
                                 : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-xl'
                         "
-                        @click="markAsReady"
+                        @click="markAsServed"
                     >
                         <span v-if="completingOrderId !== null" class="inline-flex items-center gap-2">
                             <span class="h-5 w-5 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
                             UPDATING...
                         </span>
-                        <span v-else>MARK AS READY</span>
-                    </button>
-                    <button
-                        v-else
-                        type="button"
-                        :disabled="completingOrderId !== null"
-                        class="w-full rounded-xl px-6 py-4 text-lg font-black tracking-wide text-white transition active:scale-[0.98]"
-                        :class="
-                            completingOrderId !== null
-                                ? 'cursor-not-allowed bg-slate-400'
-                                : 'bg-sky-700 hover:bg-sky-800 shadow-lg hover:shadow-xl'
-                        "
-                        @click="handoverOrder"
-                    >
-                        <span v-if="completingOrderId !== null" class="inline-flex items-center gap-2">
-                            <span class="h-5 w-5 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
-                            UPDATING...
-                        </span>
-                        <span v-else>HANDED OVER</span>
+                        <span v-else>MARK AS SERVED / BUMP</span>
                     </button>
                 </footer>
             </div>
