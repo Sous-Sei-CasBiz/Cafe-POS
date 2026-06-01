@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Pencil } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
 import { formatUsd } from '@/lib/format';
 
 interface Modifier {
@@ -19,6 +19,7 @@ interface Product {
     category_id: number;
     base_price_usd: string;
     description: string | null;
+    image_url: string | null;
     is_active: boolean;
     modifiers: Modifier[];
 }
@@ -59,14 +60,16 @@ const showAddModal = ref(false);
 const editingProduct = ref<Product | null>(null);
 const togglingProductId = ref<number | null>(null);
 
-const form = useForm({
+const blankDefaults = {
     id: null as number | null,
     name: '',
     category_id: props.allCategories[0]?.id ?? '',
     base_price_usd: '',
     description: '',
     modifier_ids: [] as number[],
-});
+};
+
+const form = useForm({ ...blankDefaults });
 
 const groupedModifiers = computed(() => {
     const groups: Record<string, AllModifier[]> = {};
@@ -77,11 +80,21 @@ const groupedModifiers = computed(() => {
     return groups;
 });
 
+const tableProducts = computed(() => {
+    return props.categories.flatMap((category) => category.products.map((product) => ({ ...product, category_name: category.name })));
+});
+
+const resetToCreateDefaults = () => {
+    form.defaults({ ...blankDefaults });
+    form.reset();
+    form.clearErrors();
+};
+
 const submitProduct = () => {
     if (editingProduct.value) {
         form.put(route('admin.menu.products.update', form.id), {
             onSuccess: () => {
-                form.reset();
+                resetToCreateDefaults();
                 editingProduct.value = null;
                 showAddModal.value = false;
             },
@@ -89,7 +102,7 @@ const submitProduct = () => {
     } else {
         form.post(route('admin.menu.products.store'), {
             onSuccess: () => {
-                form.reset();
+                resetToCreateDefaults();
                 showAddModal.value = false;
             },
         });
@@ -109,9 +122,8 @@ const toggleStatus = (product: Product) => {
 };
 
 const openAddModal = () => {
-    form.reset();
-    form.clearErrors();
     editingProduct.value = null;
+    resetToCreateDefaults();
     showAddModal.value = true;
 };
 
@@ -135,75 +147,86 @@ const openEditModal = (product: Product) => {
     <Head title="Menu Catalog" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="min-h-full bg-gradient-to-br from-amber-50 via-white to-emerald-50 p-4 md:p-6">
-            <div class="mx-auto max-w-6xl space-y-6">
-                <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-100 bg-white/90 p-6 shadow-sm backdrop-blur">
+        <div class="min-h-full bg-gradient-to-br from-slate-50 via-white to-emerald-50 p-4 md:p-6">
+            <div class="mx-auto max-w-7xl space-y-6">
+                <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700">Admin</p>
+                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Admin</p>
                         <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Menu Catalog</h1>
-                        <p class="mt-2 text-sm text-slate-600">Manage products, pricing, and visibility across your POS system.</p>
+                        <p class="mt-2 text-sm text-slate-600">Compact operational datatable with pricing, status, and modifiers.</p>
                     </div>
-                    <button
-                        type="button"
-                        class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
-                        @click="openAddModal"
-                    >
+                    <button type="button" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700" @click="openAddModal">
                         + Add New Product
                     </button>
                 </header>
 
-                <section v-for="category in categories" :key="category.id" class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="text-xl font-semibold text-slate-900">{{ category.name }}</h2>
-                        <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                            {{ category.products.length }} products
-                        </span>
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        <article
-                            v-for="product in category.products"
-                            :key="product.id"
-                            class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md"
-                        >
-                            <div class="flex items-start justify-between gap-3">
-                                <h3 class="text-base font-semibold text-slate-900">{{ product.name }}</h3>
-                                <div class="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                                        @click="openEditModal(product)"
-                                    >
-                                        <Pencil class="h-4 w-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        :disabled="togglingProductId === product.id"
-                                        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2"
-                                        :class="product.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
-                                        @click="toggleStatus(product)"
-                                    >
-                                        <span
-                                            class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition"
-                                            :class="product.is_active ? 'translate-x-5' : 'translate-x-0.5'"
-                                        ></span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <p class="mt-2 text-lg font-bold text-amber-700">{{ formatUsd(product.base_price_usd) }}</p>
-
-                            <div class="mt-4 flex flex-wrap gap-2" v-if="product.modifiers.length">
-                                <span
-                                    v-for="modifier in product.modifiers"
-                                    :key="modifier.id"
-                                    class="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700"
-                                >
-                                    {{ modifier.group_name }}: {{ modifier.name }}
-                                </span>
-                            </div>
-                            <p v-else class="mt-4 text-xs text-slate-500">No modifiers configured.</p>
-                        </article>
+                <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3">Image</th>
+                                    <th class="px-4 py-3">Product</th>
+                                    <th class="px-4 py-3">Category</th>
+                                    <th class="px-4 py-3">Modifiers</th>
+                                    <th class="px-4 py-3 text-right">Price</th>
+                                    <th class="px-4 py-3 text-center">Status</th>
+                                    <th class="px-4 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="product in tableProducts" :key="product.id" class="border-t border-slate-100 align-top">
+                                    <td class="px-4 py-3">
+                                        <div class="h-12 w-12 overflow-hidden rounded-md bg-slate-100 shadow-sm">
+                                            <img v-if="product.image_url" :src="product.image_url" :alt="product.name" class="h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm" />
+                                            <div v-else class="flex h-12 w-12 items-center justify-center text-xs font-semibold text-slate-500">N/A</div>
+                                        </div>
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <p class="font-semibold text-slate-900">{{ product.name }}</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">{{ product.description || 'No description' }}</p>
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-700">{{ product.category_name }}</td>
+                                    <td class="px-4 py-3">
+                                        <div v-if="product.modifiers.length" class="flex max-w-sm flex-wrap gap-1.5">
+                                            <span v-for="modifier in product.modifiers" :key="modifier.id" class="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                                                {{ modifier.group_name }}: {{ modifier.name }}
+                                            </span>
+                                        </div>
+                                        <span v-else class="text-xs text-slate-500">No modifiers</span>
+                                    </td>
+                                    <td class="px-4 py-3 text-right font-semibold text-amber-700">{{ formatUsd(product.base_price_usd) }}</td>
+                                    <td class="px-4 py-3 text-center">
+                                        <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="product.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'">
+                                            {{ product.is_active ? 'Active' : 'Inactive' }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <button
+                                                type="button"
+                                                class="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                                                @click="openEditModal(product)"
+                                            >
+                                                <Pencil class="h-4 w-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                :disabled="togglingProductId === product.id"
+                                                class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2"
+                                                :class="product.is_active ? 'bg-emerald-500' : 'bg-slate-300'"
+                                                @click="toggleStatus(product)"
+                                            >
+                                                <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition" :class="product.is_active ? 'translate-x-5' : 'translate-x-0.5'"></span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr v-if="!tableProducts.length">
+                                    <td colspan="7" class="px-4 py-10 text-center text-slate-500">No products found.</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </section>
             </div>
@@ -220,21 +243,13 @@ const openEditModal = (product: Product) => {
             <form @submit.prevent="submitProduct" class="space-y-5 px-5 py-5">
                 <label class="space-y-1">
                     <span class="text-sm font-medium text-slate-900">Product Name</span>
-                    <input
-                        v-model="form.name"
-                        type="text"
-                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
-                        placeholder="e.g. Iced Matcha Latte"
-                    />
+                    <input v-model="form.name" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring" />
                     <p v-if="form.errors.name" class="text-xs font-medium text-rose-600">{{ form.errors.name }}</p>
                 </label>
 
                 <label class="space-y-1">
                     <span class="text-sm font-medium text-slate-900">Category</span>
-                    <select
-                        v-model="form.category_id"
-                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
-                    >
+                    <select v-model="form.category_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring">
                         <option v-for="cat in allCategories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
                     </select>
                     <p v-if="form.errors.category_id" class="text-xs font-medium text-rose-600">{{ form.errors.category_id }}</p>
@@ -242,25 +257,13 @@ const openEditModal = (product: Product) => {
 
                 <label class="space-y-1">
                     <span class="text-sm font-medium text-slate-900">Base Price (USD)</span>
-                    <input
-                        v-model="form.base_price_usd"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
-                        placeholder="e.g. 3.50"
-                    />
+                    <input v-model="form.base_price_usd" type="number" min="0" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring" />
                     <p v-if="form.errors.base_price_usd" class="text-xs font-medium text-rose-600">{{ form.errors.base_price_usd }}</p>
                 </label>
 
                 <label class="space-y-1">
                     <span class="text-sm font-medium text-slate-900">Description</span>
-                    <textarea
-                        v-model="form.description"
-                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
-                        placeholder="Optional product description"
-                        rows="2"
-                    ></textarea>
+                    <textarea v-model="form.description" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring" rows="2"></textarea>
                     <p v-if="form.errors.description" class="text-xs font-medium text-rose-600">{{ form.errors.description }}</p>
                 </label>
 
@@ -275,29 +278,22 @@ const openEditModal = (product: Product) => {
                                 class="flex cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm transition hover:border-emerald-300"
                                 :class="{ 'border-emerald-500 bg-emerald-50': form.modifier_ids.includes(modifier.id) }"
                             >
-                                <input
-                                    type="checkbox"
-                                    :value="modifier.id"
-                                    v-model="form.modifier_ids"
-                                    class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-400"
-                                />
+                                <input type="checkbox" :value="modifier.id" v-model="form.modifier_ids" class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-400" />
                                 <div>
                                     <span class="text-slate-900">{{ modifier.name }}</span>
-                                    <span v-if="Number(modifier.price_adjustment_usd)" class="ml-1 text-xs text-amber-700">
-                                        +${{ Number(modifier.price_adjustment_usd).toFixed(2) }}
-                                    </span>
+                                    <span v-if="Number(modifier.price_adjustment_usd)" class="ml-1 text-xs text-amber-700">+${{ Number(modifier.price_adjustment_usd).toFixed(2) }}</span>
                                 </div>
                             </label>
                         </div>
                     </template>
-                    <p v-if="!props.allModifiers.length" class="text-xs text-slate-500">No modifiers available. Create modifiers in the database first.</p>
+                    <p v-if="!props.allModifiers.length" class="text-xs text-slate-500">No modifiers available.</p>
                 </fieldset>
 
                 <div class="grid grid-cols-2 gap-2 pt-2">
                     <button
                         type="button"
                         class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                        @click="showAddModal = false; form.reset(); form.clearErrors(); editingProduct = null"
+                        @click="showAddModal = false; resetToCreateDefaults(); editingProduct = null"
                     >
                         Cancel
                     </button>

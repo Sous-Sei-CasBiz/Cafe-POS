@@ -13,6 +13,7 @@ export default {
         extend: {
             fontFamily: {
                 sans: ['Instrument Sans', ...defaultTheme.fontFamily.sans],
+                khmer: ['"Khmer OS Siemreap"', 'Noto Sans Khmer', 'sans-serif'],
             },
             borderRadius: {
                 lg: 'var(--radius)',

@@ -8,6 +8,13 @@ html {
 }
 
 @layer base {
+    [lang='km'],
+    :lang(km) {
+        font-family: 'Khmer OS Siemreap', 'Noto Sans Khmer', 'Khmer UI', sans-serif;
+    }
+}
+
+@layer base {
     :root {
         --background: 0 0% 100%;
         --foreground: 0 0% 3.9%;

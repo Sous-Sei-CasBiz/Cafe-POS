@@ -132,3 +132,13 @@ All primary scope milestones are Successfully Completed and Verified.
 - Updated Barista/Index.vue Order interface with `daily_number`; all three "Order #" displays fall back to `order.id` if `daily_number` is null.
 - Updated PickupController to select `daily_number`; Customer/Pickup.vue displays `order.daily_number ?? order.id`.
 - Committed with message: `Feature: Overhaul order numbering with a daily rolling sequence across POS, KDS, and Pickup views`.
+- Added global Khmer typography support in `resources/css/app.css` using `:lang(km)` / `[lang='km']` selectors with `'Khmer OS Siemreap'` fallback stack.
+- Extended `tailwind.config.js` with `fontFamily.khmer` for utility-based Khmer typography usage.
+- Cleaned sidebar navigation in `resources/js/components/AppSidebar.vue` by removing starter-kit external links and the duplicate bottom logout action.
+- Added `DashboardController` and rewired `/dashboard` route to serve live metrics: gross revenue USD/KHR, completed orders today, and active preparing queue count.
+- Rebuilt `resources/js/pages/Dashboard.vue` into an operational overview with real-time KPI cards bound to backend metrics.
+- Upgraded reports engine in `resources/js/pages/Admin/Reports/Index.vue` with date-range + month filters, CSV export, and browser print-based PDF export.
+- Added print stylesheet rules for reports to hide global sidebar/header and render a clean full-page ledger.
+- Expanded `ReportController@index` transaction payload to include all completed records needed for client-side filtering/export.
+- Fixed Admin Menu form mutation bug by restoring strict create defaults before opening Add Product modal (`form.defaults(...)` + `form.reset()`).
+- Refactored Admin Menu page into a compact datatable layout with image thumbnail column (`h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm`) and action/status controls.

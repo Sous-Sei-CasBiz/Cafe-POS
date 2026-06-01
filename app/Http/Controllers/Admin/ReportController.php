@@ -71,10 +71,8 @@ class ReportController extends Controller
 
         $recentOrders = Order::query()
             ->where('status', 'completed')
-            ->whereBetween('created_at', [$today, $todayEnd])
-            ->select(['id', 'created_at', 'payment_method', 'total_usd', 'total_khr'])
+            ->select(['id', 'created_at', 'payment_method', 'total_usd', 'total_khr', 'status'])
             ->orderByDesc('created_at')
-            ->limit(50)
             ->get();
 
         return Inertia::render('Admin/Reports/Index', [
