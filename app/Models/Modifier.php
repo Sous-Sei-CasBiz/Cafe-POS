@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 class Modifier extends Model
 {
     protected $fillable = [
-        'product_id',
         'group_name',
         'name',
         'price_adjustment_usd',
@@ -20,6 +19,6 @@ class Modifier extends Model
 
     public function products(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class);
+        return $this->belongsToMany(Product::class, 'product_modifier');
     }
 }

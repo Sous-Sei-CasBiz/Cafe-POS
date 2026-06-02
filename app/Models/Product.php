@@ -29,6 +29,6 @@ class Product extends Model
 
     public function modifiers(): BelongsToMany
     {
-        return $this->belongsToMany(Modifier::class);
+        return $this->belongsToMany(Modifier::class, 'product_modifier');
     }
 }

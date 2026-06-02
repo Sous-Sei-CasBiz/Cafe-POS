@@ -30,6 +30,44 @@ class MenuCatalogSeeder extends Seeder
             'sort_order' => 3,
         ]);
 
+        $regular = Modifier::query()->create([
+            'group_name' => 'Size',
+            'name' => 'Regular',
+            'price_adjustment_usd' => 0.00,
+        ]);
+
+        $large = Modifier::query()->create([
+            'group_name' => 'Size',
+            'name' => 'Large',
+            'price_adjustment_usd' => 0.50,
+        ]);
+
+        $sugar0 = Modifier::query()->create([
+            'group_name' => 'Sweetness Level',
+            'name' => '0% Sugar',
+            'price_adjustment_usd' => 0.00,
+        ]);
+
+        $sugar25 = Modifier::query()->create([
+            'group_name' => 'Sweetness Level',
+            'name' => '25% Sugar',
+            'price_adjustment_usd' => 0.00,
+        ]);
+
+        $sugar50 = Modifier::query()->create([
+            'group_name' => 'Sweetness Level',
+            'name' => '50% Sugar',
+            'price_adjustment_usd' => 0.00,
+        ]);
+
+        $sugar100 = Modifier::query()->create([
+            'group_name' => 'Sweetness Level',
+            'name' => '100% Sugar',
+            'price_adjustment_usd' => 0.00,
+        ]);
+
+        $allModifierIds = [$regular->id, $large->id, $sugar0->id, $sugar25->id, $sugar50->id, $sugar100->id];
+
         $icedLatte = Product::query()->create([
             'category_id' => $coffee->id,
             'name' => 'Iced Latte',
@@ -37,6 +75,7 @@ class MenuCatalogSeeder extends Seeder
             'image_url' => 'menu/iced-latte.png',
             'is_active' => true,
         ]);
+        $icedLatte->modifiers()->attach($allModifierIds);
 
         $americano = Product::query()->create([
             'category_id' => $coffee->id,
@@ -45,6 +84,7 @@ class MenuCatalogSeeder extends Seeder
             'image_url' => 'menu/americano.png',
             'is_active' => true,
         ]);
+        $americano->modifiers()->attach($allModifierIds);
 
         $matchaFrappe = Product::query()->create([
             'category_id' => $frappe->id,
@@ -53,6 +93,7 @@ class MenuCatalogSeeder extends Seeder
             'image_url' => 'menu/matcha-frappe.png',
             'is_active' => true,
         ]);
+        $matchaFrappe->modifiers()->attach($allModifierIds);
 
         $caramelFrappe = Product::query()->create([
             'category_id' => $frappe->id,
@@ -61,6 +102,7 @@ class MenuCatalogSeeder extends Seeder
             'image_url' => 'menu/caramel-frappe.png',
             'is_active' => true,
         ]);
+        $caramelFrappe->modifiers()->attach($allModifierIds);
 
         $peachTea = Product::query()->create([
             'category_id' => $tea->id,
@@ -69,37 +111,6 @@ class MenuCatalogSeeder extends Seeder
             'image_url' => 'menu/peach-iced-tea.png',
             'is_active' => true,
         ]);
-
-        $sizeModifiers = [
-            ['name' => 'Regular', 'price_adjustment_usd' => 0.00],
-            ['name' => 'Large', 'price_adjustment_usd' => 0.50],
-        ];
-
-        $sweetnessModifiers = [
-            ['name' => '0% Sugar', 'price_adjustment_usd' => 0.00],
-            ['name' => '25% Sugar', 'price_adjustment_usd' => 0.00],
-            ['name' => '50% Sugar', 'price_adjustment_usd' => 0.00],
-            ['name' => '100% Sugar', 'price_adjustment_usd' => 0.00],
-        ];
-
-        foreach ([$icedLatte, $americano, $matchaFrappe, $caramelFrappe, $peachTea] as $product) {
-            foreach ($sizeModifiers as $modifier) {
-                Modifier::query()->create([
-                    'product_id' => $product->id,
-                    'group_name' => 'Size',
-                    'name' => $modifier['name'],
-                    'price_adjustment_usd' => $modifier['price_adjustment_usd'],
-                ]);
-            }
-
-            foreach ($sweetnessModifiers as $modifier) {
-                Modifier::query()->create([
-                    'product_id' => $product->id,
-                    'group_name' => 'Sweetness Level',
-                    'name' => $modifier['name'],
-                    'price_adjustment_usd' => $modifier['price_adjustment_usd'],
-                ]);
-            }
-        }
+        $peachTea->modifiers()->attach($allModifierIds);
     }
 }

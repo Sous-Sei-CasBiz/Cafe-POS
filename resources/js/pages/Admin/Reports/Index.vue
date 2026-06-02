@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { formatKhr, formatUsd } from '@/lib/format';
 
 interface TopSellingItem {
@@ -33,10 +33,29 @@ interface Metrics {
     total_khr: number;
 }
 
+interface PaginatedOrders {
+    data: RecentOrder[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}
+
 const props = defineProps<{
     metrics: Metrics;
     topSelling: TopSellingItem[];
-    recentOrders: RecentOrder[];
+    recentOrders: PaginatedOrders;
+    filters: {
+        start_date: string;
+        end_date: string;
+        month: string;
+        per_page: number;
+    };
+    filteredTotals: {
+        total_orders: number;
+        total_usd: number;
+        total_khr: number;
+    };
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -46,54 +65,37 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-const startDate = ref('');
-const endDate = ref('');
-const selectedMonth = ref('');
+const startDate = ref(props.filters.start_date || '');
+const endDate = ref(props.filters.end_date || '');
+const selectedMonth = ref(props.filters.month || '');
 
 const monthOptions = computed(() => {
-    const months = new Set<string>();
-
-    for (const order of props.recentOrders) {
-        const date = new Date(order.created_at);
-        if (!Number.isNaN(date.getTime())) {
-            months.add(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
-        }
+    const options: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < 12; i += 1) {
+        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        options.push(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
     }
-
-    return Array.from(months).sort().reverse();
+    return options;
 });
 
-const filteredOrders = computed(() => {
-    let rows = props.recentOrders;
+const orders = computed(() => props.recentOrders.data);
+
+const applyFilters = (page = 1) => {
+    const payload: Record<string, string | number> = {
+        per_page: props.recentOrders.per_page,
+        page,
+    };
 
     if (selectedMonth.value) {
-        rows = rows.filter((order) => {
-            const date = new Date(order.created_at);
-            const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-            return month === selectedMonth.value;
-        });
-    } else if (startDate.value && endDate.value) {
-        const start = new Date(`${startDate.value}T00:00:00`);
-        const end = new Date(`${endDate.value}T23:59:59`);
-        rows = rows.filter((order) => {
-            const createdAt = new Date(order.created_at);
-            return createdAt >= start && createdAt <= end;
-        });
+        payload.month = selectedMonth.value;
+    } else {
+        if (startDate.value) payload.start_date = startDate.value;
+        if (endDate.value) payload.end_date = endDate.value;
     }
 
-    return rows;
-});
-
-const filteredTotals = computed(() => {
-    return filteredOrders.value.reduce(
-        (acc, order) => {
-            acc.totalUsd += Number(order.total_usd);
-            acc.totalKhr += Number(order.total_khr);
-            return acc;
-        },
-        { totalUsd: 0, totalKhr: 0 },
-    );
-});
+    router.get(route('admin.reports.index'), payload, { preserveState: true, replace: true });
+};
 
 const formatTime = (iso: string) => {
     const date = new Date(iso);
@@ -113,13 +115,14 @@ const resetFilters = () => {
     startDate.value = '';
     endDate.value = '';
     selectedMonth.value = '';
+    applyFilters(1);
 };
 
 const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
 
 const exportCsv = () => {
     const headers = ['Order ID', 'Date Time', 'Payment Method', 'USD Total', 'KHR Total', 'Status'];
-    const rows = filteredOrders.value.map((order) => [
+    const rows = orders.value.map((order) => [
         order.id,
         formatTime(order.created_at),
         paymentLabel(order.payment_method),
@@ -200,6 +203,7 @@ const exportPdf = () => {
                             <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" @click="resetFilters">
                                 Reset Filters
                             </button>
+                            <button type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white" @click="applyFilters(1)">Apply Filters</button>
                             <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" @click="exportCsv">Export Excel (CSV)</button>
                             <button type="button" class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white" @click="exportPdf">Export PDF</button>
                         </div>
@@ -208,15 +212,15 @@ const exportPdf = () => {
                     <div class="mt-4 grid gap-4 sm:grid-cols-3 print:mt-0">
                         <div class="rounded-lg bg-slate-50 p-3">
                             <p class="text-xs uppercase tracking-wide text-slate-500">Filtered Orders</p>
-                            <p class="text-xl font-bold text-slate-900">{{ filteredOrders.length }}</p>
+                            <p class="text-xl font-bold text-slate-900">{{ filteredTotals.total_orders }}</p>
                         </div>
                         <div class="rounded-lg bg-slate-50 p-3">
                             <p class="text-xs uppercase tracking-wide text-slate-500">Filtered USD</p>
-                            <p class="text-xl font-bold text-slate-900">{{ formatUsd(filteredTotals.totalUsd) }}</p>
+                            <p class="text-xl font-bold text-slate-900">{{ formatUsd(filteredTotals.total_usd) }}</p>
                         </div>
                         <div class="rounded-lg bg-slate-50 p-3">
                             <p class="text-xs uppercase tracking-wide text-slate-500">Filtered KHR</p>
-                            <p class="text-xl font-bold text-slate-900">{{ formatKhr(filteredTotals.totalKhr) }}</p>
+                            <p class="text-xl font-bold text-slate-900">{{ formatKhr(filteredTotals.total_khr) }}</p>
                         </div>
                     </div>
 
@@ -232,7 +236,7 @@ const exportPdf = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="order in filteredOrders" :key="order.id" class="border-b border-slate-100 text-slate-900">
+                                <tr v-for="order in orders" :key="order.id" class="border-b border-slate-100 text-slate-900">
                                     <td class="px-4 py-3 font-medium">#{{ order.id }}</td>
                                     <td class="px-4 py-3">{{ formatTime(order.created_at) }}</td>
                                     <td class="px-4 py-3">
@@ -246,11 +250,33 @@ const exportPdf = () => {
                                     <td class="px-4 py-3 text-right font-semibold">{{ formatUsd(Number(order.total_usd)) }}</td>
                                     <td class="px-4 py-3 text-right font-semibold">{{ formatKhr(order.total_khr) }}</td>
                                 </tr>
-                                <tr v-if="!filteredOrders.length">
+                                <tr v-if="!orders.length">
                                     <td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">No transactions match the selected filters.</td>
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+
+                    <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 print:hidden">
+                        <p class="text-xs text-slate-500">Showing page {{ recentOrders.current_page }} of {{ recentOrders.last_page }} ({{ recentOrders.total }} records)</p>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                :disabled="recentOrders.current_page <= 1"
+                                @click="applyFilters(recentOrders.current_page - 1)"
+                            >
+                                Previous
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                :disabled="recentOrders.current_page >= recentOrders.last_page"
+                                @click="applyFilters(recentOrders.current_page + 1)"
+                            >
+                                Next
+                            </button>
+                        </div>
                     </div>
                 </section>
 
