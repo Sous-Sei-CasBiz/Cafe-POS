@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PickupController;
 use App\Http\Controllers\POSController;
+use App\Http\Controllers\POS\SettingController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -28,6 +29,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/pos', [POSController::class, 'index'])
         ->middleware('role:admin,cashier')
         ->name('pos.index');
+
+    Route::get('/pos-setting', [SettingController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('pos.setting.index');
 
     Route::get('/barista', [BaristaController::class, 'index'])
         ->middleware('role:admin,barista')

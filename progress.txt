@@ -178,3 +178,9 @@ All primary scope milestones are Successfully Completed and Verified.
 - Implemented smart success-state locking in `resources/js/pages/Customer/POSDisplay.vue`: success screens now ignore empty cleanup payloads for 20 seconds, but unlock immediately when a new cart arrives for the next customer.
 - Audited the customer display template to render the locked success headline directly from `screenState === 'success'` and `completedOrderNumber`, preserving the large THANK YOU / order-number experience during backend cleanup loops.
 - Verification complete: `npm run build` passed after the sidebar configuration relocation and customer-monitor state-lock refactor.
+- **NEW:** Created a dedicated admin-only POS Settings page (`resources/js/pages/POS/Settings.vue`) with a full-page UI for print toggle and exchange rate management.
+- **NEW:** Added `/pos-setting` route protected by `auth`, `verified`, and `role:admin` middleware, mapping to `SettingController@index` in `app/Http/Controllers/POS/SettingController.php`.
+- **NEW:** Added `POS Settings` menu item to sidebar navigation for admins only, linking to the new dedicated settings page (icon: Settings gear).
+- **NEW:** Removed the inline POS configuration block from sidebar, consolidating all settings UI into the dedicated page while maintaining live localStorage persistence and BroadcastChannel synchronization.
+- **NEW:** Settings page features auto-save notifications, live rate preview (showing $1→៛ conversion for $1, $10, $100), and descriptive copy for both print and exchange features.
+- Final verification: `npm run build` passed with all new Settings page assets generated.
