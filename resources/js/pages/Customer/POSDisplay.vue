@@ -7,6 +7,15 @@ const cart = ref<any[]>([]);
 const isPaying = ref(false);
 const khqrData = ref<string | null>(null);
 const completedDailyNumber = ref<string | null>(null);
+const exchangeRate = ref(4100);
+
+let idleResetTimer: number | undefined;
+
+const screenState = computed(() => {
+    if (completedDailyNumber.value) return 'success';
+    if (isPaying.value) return 'payment';
+    return 'ordering';
+});
 
 const displayItems = computed(() =>
     cart.value.map((item: any) => ({
@@ -23,7 +32,7 @@ const totalUsd = computed(() =>
 );
 
 const totalKhr = computed(() =>
-    Math.round(totalUsd.value * 4100),
+    Math.round(totalUsd.value * (exchangeRate.value || 4100)),
 );
 
 const promoIndex = ref(0);
@@ -48,11 +57,30 @@ onMounted(() => {
 
     posChannel.onmessage = (event) => {
         console.log('Customer Display received data package:', event.data);
+
+        if (idleResetTimer) {
+            window.clearTimeout(idleResetTimer);
+            idleResetTimer = undefined;
+        }
+
         if (event.data) {
             cart.value = event.data.cart || [];
             isPaying.value = event.data.isPaying || false;
             khqrData.value = event.data.khqrData || null;
             completedDailyNumber.value = event.data.completedDailyNumber || null;
+            if (event.data.exchangeRate) {
+                exchangeRate.value = event.data.exchangeRate;
+            }
+        }
+
+        if (completedDailyNumber.value) {
+            idleResetTimer = window.setTimeout(() => {
+                completedDailyNumber.value = null;
+                cart.value = [];
+                isPaying.value = false;
+                khqrData.value = null;
+                idleResetTimer = undefined;
+            }, 20000);
         }
     };
 
@@ -64,6 +92,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (promoInterval) window.clearInterval(promoInterval);
+    if (idleResetTimer) window.clearTimeout(idleResetTimer);
     if (posChannel) posChannel.close();
 });
 </script>
@@ -165,8 +194,14 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                 </div>
-                <div v-else class="flex h-full items-center justify-center">
-                    <p class="text-xl text-slate-600">Waiting for order...</p>
+                <div v-else class="flex h-full flex-col items-center justify-center text-center">
+                    <div class="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-amber-900/20">
+                        <svg class="h-10 w-10 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007zM8.625 10.5a.375.375 0 11-.75 0 .375.375 0 01.75 0zm7.5 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                        </svg>
+                    </div>
+                    <h2 class="text-3xl font-black text-white">Welcome / សូមស្វាគមន៍</h2>
+                    <p class="mt-3 text-lg text-slate-500">Your order will appear here once the cashier begins.</p>
                 </div>
             </div>
         </template>

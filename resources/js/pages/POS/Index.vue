@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Trash2 } from 'lucide-vue-next';
+import { Settings, Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
@@ -75,7 +75,27 @@ const receiptData = ref<{
     exchangeRate: number;
     paymentMethod: string;
     orderRef: string;
+    dailyNumber: string | null;
 } | null>(null);
+
+const showSettings = ref(false);
+
+const storedPrintSetting = (() => {
+    try { return localStorage.getItem('pos_print_enabled'); } catch { return null; }
+})();
+const printEnabled = ref(storedPrintSetting !== 'false');
+const togglePrint = () => {
+    printEnabled.value = !printEnabled.value;
+    try { localStorage.setItem('pos_print_enabled', String(printEnabled.value)); } catch {}
+};
+
+const storedRate = (() => {
+    try { return localStorage.getItem('pos_exchange_rate'); } catch { return null; }
+})();
+const exchangeRateInput = ref<number>(storedRate ? Number(storedRate) : props.exchangeRate);
+watch(exchangeRateInput, (val) => {
+    try { localStorage.setItem('pos_exchange_rate', String(val)); } catch {}
+});
 
 const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayload.value : null);
 const currentOrderNumber = ref<string | null>(null);
@@ -83,6 +103,8 @@ const currentOrderNumber = ref<string | null>(null);
 const channelName = 'pos_display_channel';
 const posChannel = new BroadcastChannel(channelName);
 console.log('POS Cashier Channel Initialized:', channelName);
+
+const effectiveExchangeRate = computed(() => exchangeRateInput.value || props.exchangeRate);
 
 const broadcastState = () => {
     if (currentOrderNumber.value && cart.value.length > 0) {
@@ -93,6 +115,7 @@ const broadcastState = () => {
         isPaying: !!showPaymentModal.value,
         khqrData: activeKhqrCode.value || null,
         completedDailyNumber: currentOrderNumber.value || null,
+        exchangeRate: effectiveExchangeRate.value,
     };
     console.log('POS Cashier Broadcasting Payload:', payload);
     posChannel.postMessage(payload);
@@ -183,6 +206,12 @@ const pushOrIncrementCart = (item: CartItem) => {
 };
 
 const addToCart = (product: Product) => {
+    if (currentOrderNumber.value) {
+        currentOrderNumber.value = null;
+        receiptData.value = null;
+        broadcastState();
+    }
+
     if (product.modifiers.length > 0) {
         openModifierModal(product);
         return;
@@ -202,6 +231,12 @@ const addToCart = (product: Product) => {
 const addCustomizedProductToCart = () => {
     const product = activeProductForModifiers.value;
     if (!product) return;
+
+    if (currentOrderNumber.value) {
+        currentOrderNumber.value = null;
+        receiptData.value = null;
+        broadcastState();
+    }
 
     const selectedOptions: string[] = [];
     let adjustment = 0;
@@ -268,7 +303,7 @@ const itemUnitTotalUsd = (item: CartItem) => Number(item.base_price_usd) + item.
 const itemSubtotalUsd = (item: CartItem) => itemUnitTotalUsd(item) * item.quantity;
 
 const totalUsd = computed(() => cart.value.reduce((sum, item) => sum + itemSubtotalUsd(item), 0));
-const totalKhr = computed(() => Math.round(totalUsd.value * props.exchangeRate));
+const totalKhr = computed(() => Math.round(totalUsd.value * effectiveExchangeRate.value));
 const parsedCashUsd = computed(() => {
     const value = Number(cashReceivedUsd.value || 0);
     return Number.isFinite(value) && value > 0 ? value : 0;
@@ -277,7 +312,7 @@ const parsedCashKhr = computed(() => {
     const value = Number(cashReceivedKhr.value || 0);
     return Number.isFinite(value) && value > 0 ? value : 0;
 });
-const totalCashReceivedInUsd = computed(() => parsedCashUsd.value + parsedCashKhr.value / props.exchangeRate);
+const totalCashReceivedInUsd = computed(() => parsedCashUsd.value + parsedCashKhr.value / effectiveExchangeRate.value);
 const changeDueUsd = computed(() => totalCashReceivedInUsd.value - totalUsd.value);
 const isCashCovered = computed(() => changeDueUsd.value >= -0.00001);
 const roundedChangeKhr = computed(() => {
@@ -285,7 +320,7 @@ const roundedChangeKhr = computed(() => {
         return 0;
     }
 
-    return Math.round((changeDueUsd.value * props.exchangeRate) / 100) * 100;
+    return Math.round((changeDueUsd.value * effectiveExchangeRate.value) / 100) * 100;
 });
 const smartSplitChange = computed(() => {
     if (changeDueUsd.value <= 0) {
@@ -294,7 +329,7 @@ const smartSplitChange = computed(() => {
 
     const usdWhole = Math.floor(changeDueUsd.value);
     const remainderUsd = changeDueUsd.value - usdWhole;
-    const khr = Math.round((remainderUsd * props.exchangeRate) / 100) * 100;
+    const khr = Math.round((remainderUsd * effectiveExchangeRate.value) / 100) * 100;
 
     return { usd: usdWhole, khr };
 });
@@ -308,15 +343,19 @@ const canCompleteOrder = computed(() => {
 const khqrAmountKhr = computed(() => Math.max(totalKhr.value, 0));
 const khqrAmountUsd = computed(() => Number(totalUsd.value.toFixed(2)));
 
+const formatCartOption = (option: string) => {
+    const value = option.trim().toLowerCase();
+    if (value === 'regular') return 'Regular Size';
+    if (value === 'large') return 'Large Size';
+    return option;
+};
+
 const formatCartOptions = (options: string[]) => {
-    return options
-        .map((option) => {
-            const value = option.trim().toLowerCase();
-            if (value === 'regular') return 'Regular Size';
-            if (value === 'large') return 'Large Size';
-            return option;
-        })
-        .join(', ');
+    return options.map(formatCartOption).join(', ');
+};
+
+const formatCartOptionsForReceipt = (options: string[]) => {
+    return options.map(formatCartOption).join(', ');
 };
 
 const buildTlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
@@ -400,9 +439,10 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         })),
         totalUsd: totalUsd.value,
         totalKhr: totalKhr.value,
-        exchangeRate: props.exchangeRate,
+        exchangeRate: effectiveExchangeRate.value,
         paymentMethod: effectivePaymentMethod,
         orderRef: paymentReference.value,
+        dailyNumber: null,
     };
 
     router.post(
@@ -410,7 +450,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         {
             total_usd: Number(totalUsd.value.toFixed(2)),
             total_khr: totalKhr.value,
-            exchange_rate: props.exchangeRate,
+            exchange_rate: effectiveExchangeRate.value,
             payment_method: effectivePaymentMethod,
             cart: cart.value.map((item) => ({
                 product_id: item.product_id,
@@ -424,12 +464,24 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
             onSuccess: (page) => {
                 const successPage = page as { props?: POSPageProps };
                 const orderNumber = successPage.props?.flash?.daily_number;
-                // printReceipt(); // Temporarily disabled for testing
-                cart.value = [];
-                closePaymentModal();
-                receiptData.value = null;
+
+                if (receiptData.value) {
+                    receiptData.value.dailyNumber = orderNumber ? String(orderNumber) : null;
+                }
+
                 currentOrderNumber.value = orderNumber ? String(orderNumber) : null;
                 broadcastState();
+
+                if (printEnabled.value && receiptData.value) {
+                    setTimeout(() => { window.print(); }, 80);
+                }
+
+                setTimeout(() => {
+                    cart.value = [];
+                    closePaymentModal();
+                    receiptData.value = null;
+                }, 200);
+
                 const displayMsg = orderNumber ? `Order #${orderNumber} Sent to Customer Display` : 'Order Completed Successfully';
                 localSuccessMessage.value = displayMsg;
                 setTimeout(() => {
@@ -477,9 +529,19 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
 
         <div class="grid h-full grid-cols-1 lg:grid-cols-10">
             <section class="flex h-full min-h-0 flex-col border-b border-slate-200 bg-white lg:col-span-7 lg:border-b-0 lg:border-r">
-                <header class="border-b border-slate-200 px-4 py-4 sm:px-6">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exchange Rate</p>
-                    <h1 class="mt-1 text-2xl font-bold text-slate-900">$1 = {{ formatKhrRate(exchangeRate) }} KHR</h1>
+                <header class="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-6">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exchange Rate</p>
+                        <h1 class="mt-1 text-2xl font-bold text-slate-900">$1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR</h1>
+                    </div>
+                    <button
+                        type="button"
+                        class="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 active:scale-95"
+                        @click="showSettings = true"
+                        title="POS Settings"
+                    >
+                        <Settings class="h-5 w-5" />
+                    </button>
                 </header>
 
                 <div class="border-b border-slate-200 px-4 py-3 sm:px-6">
@@ -824,62 +886,145 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 </footer>
             </div>
         </div>
-        <div id="print-receipt" class="print-only" v-if="receiptData">
-            <div class="receipt">
-                <div class="receipt-header">
-                    <h2>Cafe POS</h2>
-                    <p class="receipt-subtitle">Phnom Penh, Cambodia</p>
-                    <p class="receipt-subtitle">{{ new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</p>
+        <Teleport to="body">
+            <div v-if="showSettings" class="fixed inset-0 z-[70] flex justify-end">
+                <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" @click="showSettings = false" />
+                <div class="relative flex h-full w-80 flex-col bg-white shadow-2xl">
+                    <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                        <h2 class="text-lg font-bold text-slate-900">POS Settings</h2>
+                        <button
+                            type="button"
+                            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                            @click="showSettings = false"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                        <section>
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm font-semibold text-slate-900">Enable Thermal Printing</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">Print 80mm receipts after checkout</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    :aria-checked="printEnabled"
+                                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                                    :class="printEnabled ? 'bg-emerald-500' : 'bg-slate-300'"
+                                    @click="togglePrint"
+                                >
+                                    <span
+                                        class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                                        :class="printEnabled ? 'translate-x-5' : 'translate-x-0'"
+                                    />
+                                </button>
+                            </div>
+                            <p v-if="!printEnabled" class="mt-3 text-xs font-medium text-amber-600">
+                                Printing disabled. Checkouts will be silent and instantaneous.
+                            </p>
+                        </section>
+                        <hr class="border-t border-slate-200" />
+                        <section>
+                            <label class="text-sm font-semibold text-slate-900" for="exchange-rate-input">USD to KHR Exchange Rate</label>
+                            <p class="mt-0.5 text-xs text-slate-500">Used for dual-currency totals and receipts</p>
+                            <div class="mt-2 flex items-center gap-2">
+                                <span class="text-sm font-bold text-slate-700">$1 =</span>
+                                <input
+                                    id="exchange-rate-input"
+                                    v-model.number="exchangeRateInput"
+                                    type="number"
+                                    min="1000"
+                                    max="10000"
+                                    step="100"
+                                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 outline-none ring-emerald-300 focus:ring"
+                                />
+                                <span class="text-sm font-bold text-slate-700">៛</span>
+                            </div>
+                        </section>
+                        <hr class="border-t border-slate-200" />
+                        <section class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <p class="text-xs font-medium text-slate-600">
+                                <span class="font-semibold">Current Rate:</span> $1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR
+                            </p>
+                            <p class="mt-1 text-xs text-slate-500">
+                                {{ formatUsd(1) }} = {{ formatKhr(effectiveExchangeRate) }}
+                            </p>
+                        </section>
+                    </div>
+                    <div class="border-t border-slate-200 px-5 py-3">
+                        <p class="text-center text-xs text-slate-400">
+                            Settings saved automatically
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <div id="print-receipt" class="hidden print:block w-[80mm] mx-auto" v-if="receiptData">
+            <div class="receipt font-mono text-[11px] p-2 leading-relaxed text-black">
+                <div class="text-center mb-2">
+                    <h2 class="text-base font-black tracking-wider uppercase">Cafe POS</h2>
+                    <p class="text-[10px] text-gray-700">Phnom Penh, Cambodia</p>
+                    <p class="text-[10px] text-gray-700">
+                        {{ new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}
+                    </p>
+                    <p class="text-[9px] text-gray-500">ID: {{ receiptData.orderRef }}</p>
                 </div>
 
-                <div class="receipt-divider"></div>
+                <div class="border-t border-dashed border-black my-2"></div>
 
-                <p class="receipt-order-id">Order #{{ receiptData.orderRef }}</p>
-                <p class="receipt-payment">Payment: {{ receiptData.paymentMethod === 'cash' ? 'Cash' : 'KHQR' }}</p>
+                <p class="text-center text-lg font-black tracking-tight">
+                    ✨ ORDER #{{ receiptData.dailyNumber || receiptData.orderRef }} ✨
+                </p>
 
-                <div class="receipt-divider"></div>
+                <div class="border-t border-dashed border-black my-2"></div>
 
-                <table class="receipt-items">
+                <table class="w-full text-[11px]">
                     <thead>
-                        <tr>
-                            <th class="receipt-col-qty">Qty</th>
-                            <th class="receipt-col-desc">Item</th>
-                            <th class="receipt-col-price">Amount</th>
+                        <tr class="font-bold border-b border-black">
+                            <th class="text-left py-1">Item</th>
+                            <th class="text-right py-1">Amount</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(item, idx) in receiptData.items" :key="idx">
-                            <td class="receipt-col-qty">{{ item.quantity }}</td>
-                            <td class="receipt-col-desc">
-                                <span>{{ item.name }}</span>
-                                <span v-if="item.options.length" class="receipt-options">{{ item.options.join(', ') }}</span>
+                        <tr v-for="(item, idx) in receiptData.items" :key="idx" class="border-b border-dashed border-gray-300">
+                            <td class="py-1.5 align-top">
+                                <span class="font-bold">{{ item.quantity }}x {{ item.name }}</span>
+                                <span v-if="item.options.length" class="block text-[10px] text-gray-600 ml-1">
+                                    {{ formatCartOptionsForReceipt(item.options) }}
+                                </span>
                             </td>
-                            <td class="receipt-col-price">{{ formatUsd(item.subtotal) }}</td>
+                            <td class="py-1.5 text-right align-top font-semibold whitespace-nowrap">
+                                {{ formatUsd(item.subtotal) }}
+                            </td>
                         </tr>
                     </tbody>
                 </table>
 
-                <div class="receipt-divider"></div>
+                <div class="border-t border-dashed border-black my-2"></div>
 
-                <div class="receipt-totals">
-                    <div class="receipt-total-row">
-                        <span>Subtotal (USD)</span>
-                        <span>{{ formatUsd(receiptData.totalUsd) }}</span>
-                    </div>
-                    <div class="receipt-total-row receipt-grand-total">
-                        <span>Total (USD)</span>
-                        <span>{{ formatUsd(receiptData.totalUsd) }}</span>
-                    </div>
-                    <div class="receipt-total-row receipt-grand-total">
-                        <span>Total (KHR)</span>
-                        <span>{{ formatKhr(receiptData.totalKhr) }}</span>
+                <div class="text-[12px] font-black">
+                    <div class="flex justify-between items-center py-1">
+                        <span>Total:</span>
+                        <span class="text-right">{{ formatUsd(receiptData.totalUsd) }} / {{ formatKhr(receiptData.totalKhr) }}</span>
                     </div>
                 </div>
 
-                <div class="receipt-divider"></div>
+                <div class="border-t border-dashed border-black my-2"></div>
 
-                <p class="receipt-footer">Rate: $1 = {{ formatKhrRate(receiptData.exchangeRate) }} KHR</p>
-                <p class="receipt-footer">Thank you for your order!</p>
+                <p class="text-center text-[10px] text-gray-700 leading-snug">
+                    សូមពិនិត្យមើលអេក្រង់រង់ចាំ នៅពេលភេសជ្ជៈរបស់អ្នករួចរាល់!
+                </p>
+                <p class="text-center text-[10px] text-gray-600 mt-1">
+                    Rate: $1 = {{ formatKhrRate(receiptData.exchangeRate) }} KHR
+                </p>
+                <p class="text-center text-[10px] text-gray-600">
+                    Payment: {{ receiptData.paymentMethod === 'cash' ? 'Cash' : 'KHQR' }}
+                </p>
             </div>
         </div>
     </div>
@@ -932,105 +1077,6 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
 .receipt {
     font-family: 'Courier New', Courier, monospace;
     width: 72mm;
-    padding: 8px 12px;
-    font-size: 11px;
-    line-height: 1.4;
     color: #000;
-}
-
-.receipt-header {
-    text-align: center;
-    margin-bottom: 6px;
-}
-
-.receipt-header h2 {
-    font-size: 16px;
-    font-weight: 900;
-    margin: 0;
-    letter-spacing: 1px;
-}
-
-.receipt-subtitle {
-    font-size: 10px;
-    margin: 2px 0 0;
-    color: #333;
-}
-
-.receipt-divider {
-    border-top: 1px dashed #000;
-    margin: 6px 0;
-}
-
-.receipt-order-id {
-    font-size: 12px;
-    font-weight: 700;
-    margin: 4px 0;
-}
-
-.receipt-payment {
-    font-size: 10px;
-    margin: 2px 0;
-    color: #333;
-}
-
-.receipt-items {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 11px;
-}
-
-.receipt-items th {
-    text-align: left;
-    font-weight: 700;
-    font-size: 10px;
-    text-transform: uppercase;
-    border-bottom: 1px solid #000;
-    padding: 3px 0;
-}
-
-.receipt-col-qty {
-    width: 10%;
-    text-align: center;
-}
-
-.receipt-col-desc {
-    width: 60%;
-    padding-left: 4px;
-}
-
-.receipt-col-price {
-    width: 30%;
-    text-align: right;
-}
-
-.receipt-options {
-    display: block;
-    font-size: 9px;
-    color: #555;
-}
-
-.receipt-totals {
-    font-size: 11px;
-}
-
-.receipt-total-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 2px 0;
-}
-
-.receipt-grand-total {
-    font-weight: 900;
-    font-size: 13px;
-    border-top: 1px solid #000;
-    padding-top: 4px;
-    margin-top: 2px;
-}
-
-.receipt-footer {
-    text-align: center;
-    font-size: 10px;
-    margin: 2px 0;
-    color: #333;
 }
 </style>

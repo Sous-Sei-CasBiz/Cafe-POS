@@ -160,3 +160,13 @@ All primary scope milestones are Successfully Completed and Verified.
 - Fixed POS display number mismatch by flashing `daily_number` from `OrderController@store` and mapping cashier success state strictly to `flash.daily_number` before BroadcastChannel publish.
 - Extended Inertia shared props in `HandleInertiaRequests` to expose `flash.success` and `flash.daily_number` reliably on redirect responses.
 - Confirmed `/pos-display` success screen continues rendering the short sequence with hashtag format (`#{{ completedDailyNumber }}`) to match `/pickup` numbering.
+- Added POS Settings drawer with gear icon (⚙️) trigger in the POS header navigation.
+- Implemented iOS-style sliding toggle for "Enable Thermal Printing" persisted in `localStorage` (`pos_print_enabled`). When OFF, printing is completely bypassed with silent checkouts. When ON, thermal slip pipeline activates post-checkout.
+- Added dynamic exchange rate numeric input field in settings, persisted in `localStorage` (`pos_exchange_rate`), propagated through the BroadcastChannel payload so the customer display math stays in sync.
+- Upgraded 80mm thermal receipt template with Tailwind print utilities (`hidden print:block w-[80mm]`): hero order number with sparkles, cafe name/timestamp/UUID header, itemized items with explicit 'Regular Size'/'Large Size' descriptions, dual-currency totals (`Total: $2.50 / 10,250 ៛`), and Khmer footer instruction string.
+- Implemented race-condition free checkout pipeline: maps daily_number to receiptData, broadcasts success immediately, checks master print switch before invoking `window.print()`, then uses a micro-timeout to safely clear cart and payment modal state.
+- Added cashier first-touch reset in `addToCart`/`addCustomizedProductToCart`: clears old transaction state if previous success is detected the instant a new item is added.
+- Implemented automated 20-second idle timeout in POSDisplay.vue: when success state is received, starts a timer that auto-resets the display to 'ordering'. If the cashier sends new cart data before the timer expires, the timer is cleared and new data binds seamlessly.
+- Replaced empty idle cart state with premium welcome branding: 'Welcome / សូមស្វាគមន៍' hero with cafe logo frame and stylized messaging.
+- All exchange rate computations (totalKhr, cash conversion, change math) now use the dynamic `effectiveExchangeRate` from settings/localStorage instead of the static prop.
+- Dual-method resets (cashier first-touch + automated idle timeout) are fully complete and operational. Settings states and thermal routing are integrated and verified.
