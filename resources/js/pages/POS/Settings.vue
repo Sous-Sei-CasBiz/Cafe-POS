@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import AppLayout from '@/layouts/AppLayout.vue';
 import { Settings, Printer, TrendingUp, CheckCircle2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import type { BreadcrumbItem } from '@/types';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 const readPrintEnabled = (): boolean => {
@@ -31,6 +33,13 @@ const printEnabled = ref(readPrintEnabled());
 const exchangeRateInput = ref<number>(readExchangeRate());
 const saveMessage = ref('');
 const saveType = ref<'success' | 'info'>('success');
+
+const breadcrumbs: BreadcrumbItem[] = [
+    {
+        title: 'POS Settings',
+        href: '/pos-setting',
+    },
+];
 
 const effectiveExchangeRate = computed(() => exchangeRateInput.value || 4100);
 
@@ -98,21 +107,15 @@ watch(exchangeRateInput, (val) => {
 <template>
     <Head title="POS Settings" />
 
-    <div class="min-h-screen bg-slate-50">
-        <!-- Main Container -->
-        <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-            <!-- Page Header -->
-            <div class="mb-12">
-                <div class="flex items-center gap-4">
-                    <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 shadow-lg">
-                        <Settings class="h-7 w-7 text-white" />
-                    </div>
-                    <div>
-                        <h1 class="text-3xl font-semibold tracking-tight text-slate-900">POS Store Configuration</h1>
-                        <p class="mt-1 text-sm font-medium text-slate-500">Hardware & Financial Settings</p>
-                    </div>
-                </div>
-            </div>
+    <AppLayout :breadcrumbs="breadcrumbs">
+        <div class="min-h-full bg-gradient-to-br from-slate-50 via-white to-amber-50 p-4 md:p-6">
+            <div class="mx-auto max-w-6xl space-y-6">
+                <!-- Page Header -->
+                <header class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Admin</p>
+                    <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">POS Store Configuration</h1>
+                    <p class="mt-1 text-sm text-slate-600">Configure hardware devices and financial exchange rates for all terminals.</p>
+                </header>
 
             <!-- Save Message Toast -->
             <Transition
@@ -123,14 +126,14 @@ watch(exchangeRateInput, (val) => {
                 leave-from-class="opacity-100 translate-x-0"
                 leave-to-class="opacity-0 translate-x-2"
             >
-                <div v-if="saveMessage" class="mb-6 flex items-center gap-2 rounded-xl border px-4 py-3 shadow-sm" :class="saveType === 'success' ? 'border-emerald-200 bg-emerald-50' : 'border-blue-200 bg-blue-50'">
+                <div v-if="saveMessage" class="flex items-center gap-2 rounded-xl border px-4 py-3 shadow-sm" :class="saveType === 'success' ? 'border-emerald-200 bg-emerald-50' : 'border-blue-200 bg-blue-50'">
                     <CheckCircle2 :class="saveType === 'success' ? 'h-5 w-5 text-emerald-600' : 'h-5 w-5 text-blue-600'" />
                     <span :class="saveType === 'success' ? 'text-sm font-medium text-emerald-700' : 'text-sm font-medium text-blue-700'">{{ saveMessage }}</span>
                 </div>
             </Transition>
 
-            <!-- Settings Cards Container -->
-            <div class="space-y-8">
+                <!-- Settings Cards Container -->
+                <div class="space-y-6">
                 <!-- Hardware Section Card -->
                 <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md">
                     <!-- Section Header -->
@@ -257,7 +260,7 @@ watch(exchangeRateInput, (val) => {
                 </section>
 
                 <!-- Info Banner -->
-                <section class="overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-100/50 p-6 shadow-sm">
+                <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div class="flex gap-4">
                         <svg class="h-6 w-6 shrink-0 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -268,9 +271,10 @@ watch(exchangeRateInput, (val) => {
                         </div>
                     </div>
                 </section>
+                </div>
             </div>
         </div>
-    </div>
+    </AppLayout>
 </template>
 
 <style scoped>
@@ -282,14 +286,5 @@ input[type='number']::-webkit-inner-spin-button {
 
 input[type='number'] {
     -moz-appearance: textfield;
-}
-
-/* Smooth hover transitions */
-section {
-    @apply transition-shadow duration-200 ease-out;
-}
-
-section:hover {
-    @apply shadow-md;
 }
 </style>
