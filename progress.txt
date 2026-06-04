@@ -170,3 +170,11 @@ All primary scope milestones are Successfully Completed and Verified.
 - Replaced empty idle cart state with premium welcome branding: 'Welcome / សូមស្វាគមន៍' hero with cafe logo frame and stylized messaging.
 - All exchange rate computations (totalKhr, cash conversion, change math) now use the dynamic `effectiveExchangeRate` from settings/localStorage instead of the static prop.
 - Dual-method resets (cashier first-touch + automated idle timeout) are fully complete and operational. Settings states and thermal routing are integrated and verified.
+- Moved POS administrative settings out of `resources/js/pages/POS/Index.vue` and into the shared sidebar shell in `resources/js/components/AppSidebar.vue`.
+- Added admin-only `POS Store Configurations` panel guarded by `page.props.auth.user.role === 'admin'`, hiding print/exchange controls from cashier accounts.
+- Sidebar settings now persist `pos_print_enabled` and `pos_exchange_rate` to localStorage and broadcast live exchange-rate updates through `BroadcastChannel('pos_display_channel')` plus a local `pos-config-updated` window event.
+- Refactored POS register math/receipt routing to read global configuration from localStorage-derived helpers, removing the local gear icon, drawer, and transaction-page settings UI.
+- Upgraded POS broadcast payloads to explicit state-machine semantics with `screenState` and `completedOrderNumber` fields so downstream displays can treat checkout success as a first-class event.
+- Implemented smart success-state locking in `resources/js/pages/Customer/POSDisplay.vue`: success screens now ignore empty cleanup payloads for 20 seconds, but unlock immediately when a new cart arrives for the next customer.
+- Audited the customer display template to render the locked success headline directly from `screenState === 'success'` and `completedOrderNumber`, preserving the large THANK YOU / order-number experience during backend cleanup loops.
+- Verification complete: `npm run build` passed after the sidebar configuration relocation and customer-monitor state-lock refactor.

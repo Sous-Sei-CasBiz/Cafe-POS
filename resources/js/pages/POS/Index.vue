@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Settings, Trash2 } from 'lucide-vue-next';
+import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 interface Modifier {
@@ -78,33 +78,31 @@ const receiptData = ref<{
     dailyNumber: string | null;
 } | null>(null);
 
-const showSettings = ref(false);
+const exchangeRateUpdateTrigger = ref(0);
 
-const storedPrintSetting = (() => {
-    try { return localStorage.getItem('pos_print_enabled'); } catch { return null; }
-})();
-const printEnabled = ref(storedPrintSetting !== 'false');
-const togglePrint = () => {
-    printEnabled.value = !printEnabled.value;
-    try { localStorage.setItem('pos_print_enabled', String(printEnabled.value)); } catch {}
+const getLocalExchangeRate = (): number => {
+    try { const v = localStorage.getItem('pos_exchange_rate'); return v ? Number(v) : props.exchangeRate; } catch { return props.exchangeRate; }
+};
+const getLocalPrintEnabled = (): boolean => {
+    try { return localStorage.getItem('pos_print_enabled') !== 'false'; } catch { return true; }
 };
 
-const storedRate = (() => {
-    try { return localStorage.getItem('pos_exchange_rate'); } catch { return null; }
-})();
-const exchangeRateInput = ref<number>(storedRate ? Number(storedRate) : props.exchangeRate);
-watch(exchangeRateInput, (val) => {
-    try { localStorage.setItem('pos_exchange_rate', String(val)); } catch {}
+const effectiveExchangeRate = computed(() => {
+    exchangeRateUpdateTrigger.value;
+    return getLocalExchangeRate();
 });
 
 const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayload.value : null);
 const currentOrderNumber = ref<string | null>(null);
+const currentScreenState = computed(() => {
+    if (currentOrderNumber.value) return 'success';
+    if (showPaymentModal.value) return 'payment';
+    return 'ordering';
+});
 
 const channelName = 'pos_display_channel';
 const posChannel = new BroadcastChannel(channelName);
 console.log('POS Cashier Channel Initialized:', channelName);
-
-const effectiveExchangeRate = computed(() => exchangeRateInput.value || props.exchangeRate);
 
 const broadcastState = () => {
     if (currentOrderNumber.value && cart.value.length > 0) {
@@ -112,9 +110,11 @@ const broadcastState = () => {
     }
     const payload = {
         cart: JSON.parse(JSON.stringify(cart.value || [])),
+        screenState: currentScreenState.value,
         isPaying: !!showPaymentModal.value,
         khqrData: activeKhqrCode.value || null,
         completedDailyNumber: currentOrderNumber.value || null,
+        completedOrderNumber: currentOrderNumber.value || null,
         exchangeRate: effectiveExchangeRate.value,
     };
     console.log('POS Cashier Broadcasting Payload:', payload);
@@ -130,6 +130,15 @@ posChannel.onmessage = (event) => {
         console.log('POS Cashier received handshake request. Replying...');
         broadcastState();
     }
+    if (event.data && event.data.type === 'EXCHANGE_RATE_UPDATE' && event.data.exchangeRate) {
+        exchangeRateUpdateTrigger.value = Date.now();
+        broadcastState();
+    }
+};
+
+const handlePosConfigUpdated = () => {
+    exchangeRateUpdateTrigger.value = Date.now();
+    broadcastState();
 };
 
 const handleOnline = () => { isOffline.value = false; };
@@ -138,11 +147,13 @@ const handleOffline = () => { isOffline.value = true; };
 onMounted(() => {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('pos-config-updated', handlePosConfigUpdated);
 });
 
 onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('pos-config-updated', handlePosConfigUpdated);
     posChannel.close();
 });
 
@@ -408,12 +419,6 @@ const closePaymentModal = () => {
     showPaymentModal.value = false;
 };
 
-const printReceipt = () => {
-    setTimeout(() => {
-        window.print();
-    }, 50);
-};
-
 const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
     const effectivePaymentMethod: PaymentMethod = forcedPaymentMethod === 'cash' || forcedPaymentMethod === 'khqr' ? forcedPaymentMethod : paymentMethod.value;
 
@@ -472,7 +477,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 currentOrderNumber.value = orderNumber ? String(orderNumber) : null;
                 broadcastState();
 
-                if (printEnabled.value && receiptData.value) {
+                if (getLocalPrintEnabled() && receiptData.value) {
                     setTimeout(() => { window.print(); }, 80);
                 }
 
@@ -529,19 +534,9 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
 
         <div class="grid h-full grid-cols-1 lg:grid-cols-10">
             <section class="flex h-full min-h-0 flex-col border-b border-slate-200 bg-white lg:col-span-7 lg:border-b-0 lg:border-r">
-                <header class="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-6">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exchange Rate</p>
-                        <h1 class="mt-1 text-2xl font-bold text-slate-900">$1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR</h1>
-                    </div>
-                    <button
-                        type="button"
-                        class="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 active:scale-95"
-                        @click="showSettings = true"
-                        title="POS Settings"
-                    >
-                        <Settings class="h-5 w-5" />
-                    </button>
+                <header class="border-b border-slate-200 px-4 py-4 sm:px-6">
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exchange Rate</p>
+                    <h1 class="mt-1 text-2xl font-bold text-slate-900">$1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR</h1>
                 </header>
 
                 <div class="border-b border-slate-200 px-4 py-3 sm:px-6">
@@ -886,84 +881,6 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 </footer>
             </div>
         </div>
-        <Teleport to="body">
-            <div v-if="showSettings" class="fixed inset-0 z-[70] flex justify-end">
-                <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" @click="showSettings = false" />
-                <div class="relative flex h-full w-80 flex-col bg-white shadow-2xl">
-                    <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                        <h2 class="text-lg font-bold text-slate-900">POS Settings</h2>
-                        <button
-                            type="button"
-                            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-                            @click="showSettings = false"
-                        >
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    </div>
-                    <div class="flex-1 space-y-6 overflow-y-auto px-5 py-5">
-                        <section>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <p class="text-sm font-semibold text-slate-900">Enable Thermal Printing</p>
-                                    <p class="mt-0.5 text-xs text-slate-500">Print 80mm receipts after checkout</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    :aria-checked="printEnabled"
-                                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-                                    :class="printEnabled ? 'bg-emerald-500' : 'bg-slate-300'"
-                                    @click="togglePrint"
-                                >
-                                    <span
-                                        class="inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
-                                        :class="printEnabled ? 'translate-x-5' : 'translate-x-0'"
-                                    />
-                                </button>
-                            </div>
-                            <p v-if="!printEnabled" class="mt-3 text-xs font-medium text-amber-600">
-                                Printing disabled. Checkouts will be silent and instantaneous.
-                            </p>
-                        </section>
-                        <hr class="border-t border-slate-200" />
-                        <section>
-                            <label class="text-sm font-semibold text-slate-900" for="exchange-rate-input">USD to KHR Exchange Rate</label>
-                            <p class="mt-0.5 text-xs text-slate-500">Used for dual-currency totals and receipts</p>
-                            <div class="mt-2 flex items-center gap-2">
-                                <span class="text-sm font-bold text-slate-700">$1 =</span>
-                                <input
-                                    id="exchange-rate-input"
-                                    v-model.number="exchangeRateInput"
-                                    type="number"
-                                    min="1000"
-                                    max="10000"
-                                    step="100"
-                                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 outline-none ring-emerald-300 focus:ring"
-                                />
-                                <span class="text-sm font-bold text-slate-700">៛</span>
-                            </div>
-                        </section>
-                        <hr class="border-t border-slate-200" />
-                        <section class="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                            <p class="text-xs font-medium text-slate-600">
-                                <span class="font-semibold">Current Rate:</span> $1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR
-                            </p>
-                            <p class="mt-1 text-xs text-slate-500">
-                                {{ formatUsd(1) }} = {{ formatKhr(effectiveExchangeRate) }}
-                            </p>
-                        </section>
-                    </div>
-                    <div class="border-t border-slate-200 px-5 py-3">
-                        <p class="text-center text-xs text-slate-400">
-                            Settings saved automatically
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </Teleport>
-
         <div id="print-receipt" class="hidden print:block w-[80mm] mx-auto" v-if="receiptData">
             <div class="receipt font-mono text-[11px] p-2 leading-relaxed text-black">
                 <div class="text-center mb-2">

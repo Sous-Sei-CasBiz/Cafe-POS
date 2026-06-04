@@ -4,18 +4,13 @@ import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { formatKhr, formatUsd } from '@/lib/format';
 
 const cart = ref<any[]>([]);
-const isPaying = ref(false);
 const khqrData = ref<string | null>(null);
-const completedDailyNumber = ref<string | null>(null);
+const completedOrderNumber = ref<string | null>(null);
 const exchangeRate = ref(4100);
+const screenState = ref<'ordering' | 'payment' | 'success'>('ordering');
+const isShowingSuccess = ref(false);
 
-let idleResetTimer: number | undefined;
-
-const screenState = computed(() => {
-    if (completedDailyNumber.value) return 'success';
-    if (isPaying.value) return 'payment';
-    return 'ordering';
-});
+let successTimer: number | null = null;
 
 const displayItems = computed(() =>
     cart.value.map((item: any) => ({
@@ -56,32 +51,58 @@ onMounted(() => {
     console.log('Customer Display Channel Initialized:', channelName);
 
     posChannel.onmessage = (event) => {
-        console.log('Customer Display received data package:', event.data);
+        const data = event.data;
+        console.log('Customer Display received data package:', data);
+        if (!data) return;
 
-        if (idleResetTimer) {
-            window.clearTimeout(idleResetTimer);
-            idleResetTimer = undefined;
+        if (data.type === 'EXCHANGE_RATE_UPDATE') {
+            if (data.exchangeRate) {
+                exchangeRate.value = Number(data.exchangeRate) || 4100;
+            }
+            return;
         }
 
-        if (event.data) {
-            cart.value = event.data.cart || [];
-            isPaying.value = event.data.isPaying || false;
-            khqrData.value = event.data.khqrData || null;
-            completedDailyNumber.value = event.data.completedDailyNumber || null;
-            if (event.data.exchangeRate) {
-                exchangeRate.value = event.data.exchangeRate;
+        if (data.exchangeRate) {
+            exchangeRate.value = Number(data.exchangeRate) || 4100;
+        }
+
+        if (data.screenState === 'success') {
+            isShowingSuccess.value = true;
+            screenState.value = 'success';
+            completedOrderNumber.value = data.completedOrderNumber || data.completedDailyNumber || null;
+
+            if (successTimer) {
+                window.clearTimeout(successTimer);
+            }
+
+            successTimer = window.setTimeout(() => {
+                isShowingSuccess.value = false;
+                screenState.value = 'ordering';
+                completedOrderNumber.value = null;
+                cart.value = [];
+                khqrData.value = null;
+                successTimer = null;
+            }, 20000);
+            return;
+        }
+
+        if (isShowingSuccess.value) {
+            if (data.cart && data.cart.length > 0) {
+                if (successTimer) {
+                    window.clearTimeout(successTimer);
+                    successTimer = null;
+                }
+
+                isShowingSuccess.value = false;
+                completedOrderNumber.value = null;
+            } else {
+                return;
             }
         }
 
-        if (completedDailyNumber.value) {
-            idleResetTimer = window.setTimeout(() => {
-                completedDailyNumber.value = null;
-                cart.value = [];
-                isPaying.value = false;
-                khqrData.value = null;
-                idleResetTimer = undefined;
-            }, 20000);
-        }
+        screenState.value = data.screenState || (data.isPaying ? 'payment' : 'ordering');
+        cart.value = data.cart || [];
+        khqrData.value = data.khqrData || null;
     };
 
     setTimeout(() => {
@@ -92,7 +113,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (promoInterval) window.clearInterval(promoInterval);
-    if (idleResetTimer) window.clearTimeout(idleResetTimer);
+    if (successTimer) window.clearTimeout(successTimer);
     if (posChannel) posChannel.close();
 });
 </script>
@@ -102,7 +123,7 @@ onBeforeUnmount(() => {
 
     <div class="flex h-screen w-screen overflow-hidden bg-slate-950 text-white">
         <!-- SUCCESS STATE -->
-        <template v-if="completedDailyNumber">
+        <template v-if="screenState === 'success'">
             <div class="flex w-full flex-col items-center justify-center p-12 text-center">
                 <div class="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-emerald-500/20">
                     <svg class="h-14 w-14 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -115,14 +136,14 @@ onBeforeUnmount(() => {
                     Your Order Number is:
                 </p>
                 <p class="mt-4 text-8xl font-black tracking-tight text-emerald-400">
-                    #{{ completedDailyNumber }}
+                    #{{ completedOrderNumber }}
                 </p>
                 <p class="mt-8 text-xl text-slate-500">Please watch the pickup monitor.</p>
             </div>
         </template>
 
         <!-- PAYMENT STATE -->
-        <template v-else-if="isPaying">
+        <template v-else-if="screenState === 'payment'">
             <div class="flex w-full flex-col items-center justify-center p-12 text-center">
                 <p class="text-3xl font-bold uppercase tracking-[0.15em] text-amber-400">Please Scan to Pay</p>
                 <p class="mt-2 text-xl font-medium tracking-[0.12em] text-slate-500">សូមស្កេនដើម្បីទូទាត់</p>
