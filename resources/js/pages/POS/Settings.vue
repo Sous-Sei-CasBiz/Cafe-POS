@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Settings } from 'lucide-vue-next';
+import { Settings, Printer, TrendingUp, CheckCircle2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
-import Heading from '@/components/Heading.vue';
 import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 const readPrintEnabled = (): boolean => {
@@ -31,6 +30,7 @@ const readExchangeRate = (): number => {
 const printEnabled = ref(readPrintEnabled());
 const exchangeRateInput = ref<number>(readExchangeRate());
 const saveMessage = ref('');
+const saveType = ref<'success' | 'info'>('success');
 
 const effectiveExchangeRate = computed(() => exchangeRateInput.value || 4100);
 
@@ -45,7 +45,7 @@ const savePrintSetting = () => {
     try {
         window.localStorage.setItem('pos_print_enabled', String(printEnabled.value));
         broadcastConfigUpdate();
-        showSaveMessage('Print setting saved successfully');
+        showSaveMessage('Thermal printing ' + (printEnabled.value ? 'enabled' : 'disabled'), 'success');
     } catch (err) {
         console.error('Failed to save print setting:', err);
     }
@@ -69,11 +69,12 @@ const broadcastConfigUpdate = () => {
     }
 };
 
-const showSaveMessage = (msg: string) => {
+const showSaveMessage = (msg: string, type: 'success' | 'info' = 'success') => {
     saveMessage.value = msg;
+    saveType.value = type;
     setTimeout(() => {
         saveMessage.value = '';
-    }, 3000);
+    }, 3500);
 };
 
 watch(exchangeRateInput, (val) => {
@@ -90,70 +91,115 @@ watch(exchangeRateInput, (val) => {
     }
 
     broadcastConfigUpdate();
-    showSaveMessage('Exchange rate updated');
+    showSaveMessage('Exchange rate synchronized across all terminals', 'info');
 });
 </script>
 
 <template>
     <Head title="POS Settings" />
 
-    <div class="px-4 py-6 sm:px-6 lg:px-8">
-        <div class="mb-8 flex items-center gap-3">
-            <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100">
-                <Settings class="h-5 w-5 text-amber-700" />
-            </div>
-            <Heading title="POS Settings" description="Manage thermal printing and currency conversion rates" />
-        </div>
-
-        <div v-if="saveMessage" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 shadow-sm">
-            {{ saveMessage }}
-        </div>
-
-        <div class="space-y-8">
-            <!-- Thermal Printing Section -->
-            <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-                <div class="mb-4">
-                    <h2 class="text-lg font-bold text-slate-900">Thermal Printing</h2>
-                    <p class="mt-1 text-sm text-slate-600">80mm thermal receipt printing on checkout</p>
-                </div>
-
-                <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-4">
-                    <div>
-                        <p class="text-sm font-semibold text-slate-900">Enable Thermal Printing</p>
-                        <p class="mt-1 text-xs text-slate-500">
-                            {{ printEnabled ? 'Receipts will be printed after each successful checkout' : 'Printing is disabled. Checkouts will be silent and instantaneous' }}
-                        </p>
+    <div class="min-h-screen bg-slate-50">
+        <!-- Main Container -->
+        <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+            <!-- Page Header -->
+            <div class="mb-12">
+                <div class="flex items-center gap-4">
+                    <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 shadow-lg">
+                        <Settings class="h-7 w-7 text-white" />
                     </div>
-                    <button
-                        type="button"
-                        role="switch"
-                        :aria-checked="printEnabled"
-                        class="relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-                        :class="printEnabled ? 'bg-emerald-500' : 'bg-slate-300'"
-                        @click="togglePrint"
-                    >
-                        <span
-                            class="inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
-                            :class="printEnabled ? 'translate-x-6.5' : 'translate-x-0.5'"
-                        />
-                    </button>
+                    <div>
+                        <h1 class="text-3xl font-semibold tracking-tight text-slate-900">POS Store Configuration</h1>
+                        <p class="mt-1 text-sm font-medium text-slate-500">Hardware & Financial Settings</p>
+                    </div>
                 </div>
-            </section>
+            </div>
 
-            <!-- Exchange Rate Section -->
-            <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-                <div class="mb-4">
-                    <h2 class="text-lg font-bold text-slate-900">Currency Conversion</h2>
-                    <p class="mt-1 text-sm text-slate-600">USD to Khmer Riel (KHR) exchange rate</p>
+            <!-- Save Message Toast -->
+            <Transition
+                enter-active-class="transition duration-300 ease-out"
+                enter-from-class="opacity-0 translate-x-2"
+                enter-to-class="opacity-100 translate-x-0"
+                leave-active-class="transition duration-200 ease-in"
+                leave-from-class="opacity-100 translate-x-0"
+                leave-to-class="opacity-0 translate-x-2"
+            >
+                <div v-if="saveMessage" class="mb-6 flex items-center gap-2 rounded-xl border px-4 py-3 shadow-sm" :class="saveType === 'success' ? 'border-emerald-200 bg-emerald-50' : 'border-blue-200 bg-blue-50'">
+                    <CheckCircle2 :class="saveType === 'success' ? 'h-5 w-5 text-emerald-600' : 'h-5 w-5 text-blue-600'" />
+                    <span :class="saveType === 'success' ? 'text-sm font-medium text-emerald-700' : 'text-sm font-medium text-blue-700'">{{ saveMessage }}</span>
                 </div>
+            </Transition>
 
-                <div class="space-y-4">
-                    <div class="flex items-end gap-3">
-                        <div class="flex-1">
-                            <label class="block text-sm font-semibold text-slate-900" for="exchange-rate">Exchange Rate</label>
-                            <p class="mt-1 text-xs text-slate-500">Rate applied to all dual-currency displays and receipts</p>
-                            <div class="mt-3 flex items-center gap-2">
-                                <span class="text-sm font-bold text-slate-700">$1 =</span>
+            <!-- Settings Cards Container -->
+            <div class="space-y-8">
+                <!-- Hardware Section Card -->
+                <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md">
+                    <!-- Section Header -->
+                    <div class="border-b border-slate-100 px-8 py-6">
+                        <div class="flex items-center gap-3">
+                            <Printer class="h-6 w-6 text-slate-700" />
+                            <div>
+                                <h2 class="text-lg font-bold tracking-tight text-slate-900">Hardware Configuration</h2>
+                                <p class="mt-0.5 text-sm text-slate-500">Physical output & printing devices</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Setting Tile -->
+                    <div class="p-8">
+                        <div class="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/50 p-5 transition-all duration-150 hover:border-slate-200 hover:bg-slate-50">
+                            <div class="flex-1">
+                                <p class="text-base font-semibold text-slate-900">Thermal Receipt Printer</p>
+                                <p class="mt-2 text-sm text-slate-600">
+                                    {{ printEnabled ? '80mm thermal slip printing enabled' : 'Silent checkout mode (no printing)' }}
+                                </p>
+                                <p class="mt-1 text-xs font-medium" :class="printEnabled ? 'text-emerald-600' : 'text-slate-500'">
+                                    {{ printEnabled ? '✓ Status: Active' : '○ Status: Disabled' }}
+                                </p>
+                            </div>
+
+                            <!-- iOS-Style Toggle -->
+                            <div class="ml-6 flex items-center">
+                                <input
+                                    id="print-toggle"
+                                    type="checkbox"
+                                    :checked="printEnabled"
+                                    class="peer sr-only"
+                                    @change="togglePrint"
+                                />
+                                <label
+                                    for="print-toggle"
+                                    class="relative inline-flex h-8 w-16 cursor-pointer items-center rounded-full border-2 border-transparent bg-slate-300 transition-all duration-300 peer-checked:bg-emerald-500 hover:shadow-md after:absolute after:left-1 after:top-1/2 after:h-6 after:w-6 after:-translate-y-1/2 after:transform after:rounded-full after:bg-white after:shadow-sm after:transition-all after:duration-300 peer-checked:after:translate-x-8"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Financial Section Card -->
+                <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md">
+                    <!-- Section Header -->
+                    <div class="border-b border-slate-100 px-8 py-6">
+                        <div class="flex items-center gap-3">
+                            <TrendingUp class="h-6 w-6 text-slate-700" />
+                            <div>
+                                <h2 class="text-lg font-bold tracking-tight text-slate-900">Financial Configuration</h2>
+                                <p class="mt-0.5 text-sm text-slate-500">Currency & exchange rate settings</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Setting Tiles -->
+                    <div class="space-y-4 p-8">
+                        <!-- Exchange Rate Input Tile -->
+                        <div class="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 transition-all duration-150 hover:border-slate-200 hover:bg-slate-50">
+                            <label class="block text-sm font-semibold text-slate-900" for="exchange-rate">USD to KHR Conversion Rate</label>
+                            <p class="mt-1 text-xs text-slate-600">Applied to all POS terminals and customer displays</p>
+
+                            <!-- Currency Input Group -->
+                            <div class="relative mt-4">
+                                <div class="absolute left-0 top-1/2 flex -translate-y-1/2 items-center pl-4">
+                                    <span class="text-sm font-bold text-slate-700">$1 =</span>
+                                </div>
                                 <input
                                     id="exchange-rate"
                                     v-model.number="exchangeRateInput"
@@ -161,43 +207,68 @@ watch(exchangeRateInput, (val) => {
                                     min="1000"
                                     max="10000"
                                     step="100"
-                                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 outline-none ring-emerald-300 focus:ring"
+                                    class="block w-full rounded-xl border-2 border-slate-200 bg-white py-3 pl-14 pr-14 text-center text-lg font-bold tracking-wider text-slate-900 shadow-sm transition-colors placeholder-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-0"
                                 />
-                                <span class="text-sm font-bold text-slate-700">៛</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="rounded-lg bg-gradient-to-br from-blue-50 to-blue-100 p-4">
-                        <div class="space-y-2">
-                            <div class="flex items-center justify-between">
-                                <span class="text-sm font-medium text-blue-900">Current Rate:</span>
-                                <span class="text-lg font-bold text-blue-900">$1 = {{ formatKhrRate(effectiveExchangeRate) }} KHR</span>
-                            </div>
-                            <div class="border-t border-blue-200 pt-2">
-                                <div class="text-xs text-blue-800">
-                                    <div>{{ formatUsd(1) }} = {{ formatKhr(effectiveExchangeRate) }}</div>
-                                    <div class="mt-1">{{ formatUsd(10) }} = {{ formatKhr(effectiveExchangeRate * 10) }}</div>
-                                    <div>{{ formatUsd(100) }} = {{ formatKhr(effectiveExchangeRate * 100) }}</div>
+                                <div class="absolute right-0 top-1/2 flex -translate-y-1/2 items-center pr-4">
+                                    <span class="text-lg font-bold text-slate-700">៛</span>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div>
-            </section>
 
-            <!-- Info Card -->
-            <section class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                <div class="flex gap-3">
-                    <svg class="h-5 w-5 shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <div class="text-sm text-amber-800">
-                        <p class="font-semibold">Live Synchronization</p>
-                        <p class="mt-1">Settings are automatically saved and broadcast to all active POS registers and customer displays in real-time.</p>
+                        <!-- Rate Preview Tile -->
+                        <div class="rounded-2xl border border-slate-100 bg-gradient-to-br from-emerald-50 to-emerald-50/50 p-5 shadow-sm">
+                            <p class="text-xs font-semibold uppercase tracking-widest text-emerald-700">Live Rate Preview</p>
+                            <div class="mt-4 grid grid-cols-3 gap-3">
+                                <div class="rounded-lg border border-emerald-200 bg-white/70 p-3 text-center backdrop-blur-sm">
+                                    <p class="text-xs font-medium text-slate-600">{{ formatUsd(1) }}</p>
+                                    <p class="mt-1 text-sm font-bold text-emerald-700">{{ formatKhr(effectiveExchangeRate) }}</p>
+                                </div>
+                                <div class="rounded-lg border border-emerald-200 bg-white/70 p-3 text-center backdrop-blur-sm">
+                                    <p class="text-xs font-medium text-slate-600">{{ formatUsd(10) }}</p>
+                                    <p class="mt-1 text-sm font-bold text-emerald-700">{{ formatKhr(effectiveExchangeRate * 10) }}</p>
+                                </div>
+                                <div class="rounded-lg border border-emerald-200 bg-white/70 p-3 text-center backdrop-blur-sm">
+                                    <p class="text-xs font-medium text-slate-600">{{ formatUsd(100) }}</p>
+                                    <p class="mt-1 text-sm font-bold text-emerald-700">{{ formatKhr(effectiveExchangeRate * 100) }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Current Rate Display -->
+                        <div class="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-100 to-slate-50 p-5">
+                            <div class="flex items-end justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-widest text-slate-600">Current Effective Rate</p>
+                                    <p class="mt-2 text-3xl font-black tracking-tight text-slate-900">$1 = <span class="text-emerald-600">{{ formatKhrRate(effectiveExchangeRate) }}</span> KHR</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-slate-800 active:scale-95 hover:shadow"
+                                    @click="broadcastConfigUpdate"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                    </svg>
+                                    Broadcast Now
+                                </button>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
+
+                <!-- Info Banner -->
+                <section class="overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-100/50 p-6 shadow-sm">
+                    <div class="flex gap-4">
+                        <svg class="h-6 w-6 shrink-0 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <div>
+                            <p class="font-semibold text-slate-900">Real-Time Synchronization</p>
+                            <p class="mt-1 text-sm text-slate-700">All changes are instantly persisted to localStorage and broadcast via BroadcastChannel. Active POS registers and customer display monitors receive updates immediately—no page refresh required.</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </div>
     </div>
 </template>
@@ -211,5 +282,14 @@ input[type='number']::-webkit-inner-spin-button {
 
 input[type='number'] {
     -moz-appearance: textfield;
+}
+
+/* Smooth hover transitions */
+section {
+    @apply transition-shadow duration-200 ease-out;
+}
+
+section:hover {
+    @apply shadow-md;
 }
 </style>
