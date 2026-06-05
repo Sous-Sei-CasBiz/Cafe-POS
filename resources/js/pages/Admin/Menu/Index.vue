@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Pencil } from 'lucide-vue-next';
-import { formatUsd, formatImageUrl } from '@/lib/format';
+import { formatUsd } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -19,9 +19,19 @@ interface Product {
     category_id: number;
     base_price_usd: string;
     description: string | null;
-    image_url: string | null;
+    image_url: string;
     is_active: boolean;
     modifiers: Modifier[];
+}
+
+interface ProductFormData {
+    name: string;
+    category_id: number | '';
+    base_price_usd: string;
+    description: string;
+    image: File | null;
+    modifier_ids: number[];
+    _method?: 'put';
 }
 
 interface Category {
@@ -57,21 +67,22 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const showAddModal = ref(false);
-const editingProduct = ref<Product | null>(null);
+const isEditMode = ref(false);
+const selectedProductId = ref<number | null>(null);
 const togglingProductId = ref<number | null>(null);
 const previewImage = ref<string | null>(null);
+const fileInputKey = ref(0);
 
-const blankDefaults = {
-    id: null as number | null,
+const blankDefaults: ProductFormData = {
     name: '',
     category_id: props.allCategories[0]?.id ?? '',
     base_price_usd: '',
     description: '',
-    image_url: null as File | null,
+    image: null,
     modifier_ids: [] as number[],
 };
 
-const form = useForm({ ...blankDefaults });
+const form = useForm<ProductFormData>({ ...blankDefaults });
 
 const groupedModifiers = computed(() => {
     const groups: Record<string, AllModifier[]> = {};
@@ -86,30 +97,88 @@ const tableProducts = computed(() => {
     return props.categories.flatMap((category) => category.products.map((product) => ({ ...product, category_name: category.name })));
 });
 
-const resetToCreateDefaults = () => {
-    form.defaults({ ...blankDefaults });
+const resetFormState = (values: ProductFormData = blankDefaults) => {
+    form.defaults({ ...values });
     form.reset();
     form.clearErrors();
     previewImage.value = null;
+    fileInputKey.value += 1;
 };
 
 const submitProduct = () => {
-    if (editingProduct.value) {
-        form.put(route('admin.menu.products.update', editingProduct.value.id), {
-            onSuccess: () => {
-                resetToCreateDefaults();
-                editingProduct.value = null;
-                showAddModal.value = false;
-            },
-        });
+    if (isEditMode.value && selectedProductId.value !== null) {
+        form
+            .transform((data) => ({
+                ...data,
+                _method: 'put',
+            }))
+            .post(route('admin.menu.products.update', selectedProductId.value), {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    closeModal();
+                },
+            });
     } else {
-        form.post(route('admin.menu.products.store'), {
-            onSuccess: () => {
-                resetToCreateDefaults();
-                showAddModal.value = false;
-            },
-        });
+        form
+            .transform((data) => data)
+            .post(route('admin.menu.products.store'), {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    closeModal();
+                },
+            });
     }
+};
+
+const closeModal = () => {
+    showAddModal.value = false;
+    isEditMode.value = false;
+    selectedProductId.value = null;
+    resetFormState();
+};
+
+const openAddModal = () => {
+    isEditMode.value = false;
+    selectedProductId.value = null;
+    resetFormState();
+    showAddModal.value = true;
+};
+
+const openEditModal = (product: Product) => {
+    isEditMode.value = true;
+    selectedProductId.value = product.id;
+    resetFormState({
+        name: product.name,
+        category_id: product.category_id,
+        base_price_usd: product.base_price_usd,
+        description: product.description ?? '',
+        image: null,
+        modifier_ids: product.modifiers.map((m) => m.id),
+    });
+    previewImage.value = product.image_url;
+    showAddModal.value = true;
+};
+
+const handleImageUpload = (event: Event) => {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0] ?? null;
+
+    form.image = file;
+
+    if (!file) {
+        previewImage.value = isEditMode.value
+            ? (tableProducts.value.find((product) => product.id === selectedProductId.value)?.image_url ?? null)
+            : null;
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (loadEvent) => {
+        previewImage.value = loadEvent.target?.result as string;
+    };
+    reader.readAsDataURL(file);
 };
 
 const toggleStatus = (product: Product) => {
@@ -124,44 +193,6 @@ const toggleStatus = (product: Product) => {
     });
 };
 
-const openAddModal = () => {
-    editingProduct.value = null;
-    resetToCreateDefaults();
-    showAddModal.value = true;
-};
-
-const openEditModal = (product: Product) => {
-    editingProduct.value = product;
-    form.clearErrors();
-    form.defaults({
-        id: product.id,
-        name: product.name,
-        category_id: product.category_id,
-        base_price_usd: product.base_price_usd,
-        description: product.description ?? '',
-        image_url: null,
-        modifier_ids: product.modifiers.map((m) => m.id),
-    });
-    form.reset();
-    previewImage.value = product.image_url ? formatImageUrl(product.image_url) : null;
-    showAddModal.value = true;
-};
-
-const handleImageUpload = (event: Event) => {
-    const target = event.target as HTMLInputElement;
-    const file = target.files?.[0];
-    
-    if (file) {
-        form.image_url = file;
-        
-        // Create preview
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            previewImage.value = e.target?.result as string;
-        };
-        reader.readAsDataURL(file);
-    }
-};
 </script>
 
 <template>
@@ -199,8 +230,7 @@ const handleImageUpload = (event: Event) => {
                                 <tr v-for="product in tableProducts" :key="product.id" class="border-t border-slate-100 align-top">
                                     <td class="px-4 py-3">
                                         <div class="h-12 w-12 overflow-hidden rounded-md bg-slate-100 shadow-sm">
-                                            <img v-if="product.image_url" :src="formatImageUrl(product.image_url)" :alt="product.name" class="h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm" />
-                                            <div v-else class="flex h-12 w-12 items-center justify-center text-xs font-semibold text-slate-500">N/A</div>
+                                            <img :src="product.image_url" :alt="product.name" class="h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm" />
                                         </div>
                                     </td>
                                     <td class="px-4 py-3">
@@ -257,8 +287,8 @@ const handleImageUpload = (event: Event) => {
     <div v-if="showAddModal" class="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-6">
         <div class="flex w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
             <header class="border-b border-slate-200 px-5 py-4">
-                <h2 class="text-lg font-bold text-slate-900">{{ editingProduct ? 'Edit Product' : 'Add New Product' }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ editingProduct ? 'Update the details for this menu item.' : 'Fill in the details below to create a new menu item.' }}</p>
+                <h2 class="text-lg font-bold text-slate-900">{{ isEditMode ? 'Edit Product' : 'Add New Product' }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ isEditMode ? 'Update the details for this menu item.' : 'Fill in the details below to create a new menu item.' }}</p>
             </header>
 
             <form @submit.prevent="submitProduct" class="space-y-5 px-5 py-5">
@@ -267,8 +297,9 @@ const handleImageUpload = (event: Event) => {
                     <div class="flex gap-4">
                         <div class="flex-1 space-y-2">
                             <input 
+                                :key="fileInputKey"
                                 type="file" 
-                                accept="image/jpeg,image/png,image/webp" 
+                                accept="image/jpeg,image/png,image/jpg,image/webp" 
                                 @change="handleImageUpload"
                                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring cursor-pointer file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
                             />
@@ -278,7 +309,7 @@ const handleImageUpload = (event: Event) => {
                             <img :src="previewImage" alt="Preview" class="h-24 w-24 rounded-lg object-cover border border-slate-200 shadow-sm" />
                         </div>
                     </div>
-                    <p v-if="form.errors.image_url" class="text-xs font-medium text-rose-600">{{ form.errors.image_url }}</p>
+                    <p v-if="form.errors.image" class="text-xs font-medium text-rose-600">{{ form.errors.image }}</p>
                 </label>
 
                 <label class="space-y-1">
@@ -333,7 +364,7 @@ const handleImageUpload = (event: Event) => {
                     <button
                         type="button"
                         class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                        @click="showAddModal = false; resetToCreateDefaults(); editingProduct = null"
+                        @click="closeModal"
                     >
                         Cancel
                     </button>
@@ -343,7 +374,7 @@ const handleImageUpload = (event: Event) => {
                         class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
                         :class="form.processing ? 'cursor-not-allowed bg-slate-400' : 'bg-emerald-600 hover:bg-emerald-700'"
                     >
-                        {{ form.processing ? 'Saving...' : (editingProduct ? 'Update Product' : 'Save Product') }}
+                        {{ form.processing ? 'Saving...' : (isEditMode ? 'Update Product' : 'Save Product') }}
                     </button>
                 </div>
             </form>

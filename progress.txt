@@ -184,3 +184,8 @@ All primary scope milestones are Successfully Completed and Verified.
 - **NEW:** Removed the inline POS configuration block from sidebar, consolidating all settings UI into the dedicated page while maintaining live localStorage persistence and BroadcastChannel synchronization.
 - **NEW:** Settings page features auto-save notifications, live rate preview (showing $1→៛ conversion for $1, $10, $100), and descriptive copy for both print and exchange features.
 - Final verification: `npm run build` passed with all new Settings page assets generated.
+- Fixed Admin Menu product create/edit submission pipeline for multipart payloads by switching update requests to `form.post(..., { forceFormData: true })` with `_method: put` spoofing, preventing Laravel from dropping required fields during file uploads.
+- Reworked Admin Menu modal state reset logic to explicitly reinitialize form values, clear stale validation errors, reset the file input, and preserve the current thumbnail preview only when intended.
+- Normalized backend product image handling in `Product.php` and `Admin\MenuController`: uploaded files now store on the public disk under `products/`, existing files are removed on replacement, and serialized products expose a canonical `image_url` with a default placeholder fallback.
+- Propagated dynamic product thumbnails across `/admin/menu`, `/pos`, `/pos-display`, and `/barista`, including cashier BroadcastChannel cart payloads so the customer display mirrors live item thumbnails.
+- Verification complete: `npm run build` passed and `php artisan test` passed (27 tests).

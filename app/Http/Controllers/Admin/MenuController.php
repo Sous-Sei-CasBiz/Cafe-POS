@@ -8,6 +8,7 @@ use App\Models\Modifier;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,25 +41,15 @@ class MenuController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
-            'base_price_usd' => ['required', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'image_url' => ['nullable', 'image', 'max:2048', 'mimes:jpeg,png,webp'],
-            'is_active' => ['boolean'],
-            'modifier_ids' => ['nullable', 'array'],
-            'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
-        ]);
+        $validated = $request->validate($this->rules());
 
-        // Handle file upload
-        if ($request->hasFile('image_url')) {
-            $file = $request->file('image_url');
-            $filename = 'products/' . time() . '_' . $file->getClientOriginalName();
-            $validated['image_url'] = Storage::disk('public')->put($filename, $file) ? $filename : null;
+        $productData = Arr::except($validated, ['image', 'modifier_ids']);
+
+        if ($request->hasFile('image')) {
+            $productData['image_url'] = $request->file('image')->store('products', 'public');
         }
 
-        $product = Product::query()->create($validated);
+        $product = Product::query()->create($productData);
 
         if (!empty($validated['modifier_ids'])) {
             $product->modifiers()->sync($validated['modifier_ids']);
@@ -69,37 +60,39 @@ class MenuController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
-            'base_price_usd' => ['required', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'image_url' => ['nullable', 'image', 'max:2048', 'mimes:jpeg,png,webp'],
-            'modifier_ids' => ['nullable', 'array'],
-            'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
-        ]);
+        $validated = $request->validate($this->rules());
 
-        // Handle file upload - only if a new file is provided
-        if ($request->hasFile('image_url')) {
-            // Delete old file if exists
-            if ($product->image_url && Storage::disk('public')->exists($product->image_url)) {
-                Storage::disk('public')->delete($product->image_url);
+        $productData = Arr::except($validated, ['image', 'modifier_ids']);
+
+        if ($request->hasFile('image')) {
+            $existingImagePath = $product->getRawOriginal('image_url');
+
+            if ($existingImagePath && Storage::disk('public')->exists($existingImagePath)) {
+                Storage::disk('public')->delete($existingImagePath);
             }
 
-            // Upload new file
-            $file = $request->file('image_url');
-            $filename = 'products/' . time() . '_' . $file->getClientOriginalName();
-            $validated['image_url'] = Storage::disk('public')->put($filename, $file) ? $filename : null;
-        } else {
-            // If no new image uploaded, remove it from validated to keep the old one
-            unset($validated['image_url']);
+            $productData['image_url'] = $request->file('image')->store('products', 'public');
         }
 
-        $product->update($validated);
+        $product->update($productData);
 
         $product->modifiers()->sync($validated['modifier_ids'] ?? []);
 
         return to_route('admin.menu.index')->with('success', 'Product updated successfully.');
+    }
+
+    protected function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['required', 'exists:categories,id'],
+            'base_price_usd' => ['required', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'is_active' => ['boolean'],
+            'modifier_ids' => ['nullable', 'array'],
+            'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
+        ];
     }
 
     public function toggleStatus(Product $product): RedirectResponse

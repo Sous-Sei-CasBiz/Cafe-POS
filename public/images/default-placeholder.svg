@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title desc">
+<title id="title">Product image placeholder</title>
+<desc id="desc">Neutral placeholder illustration for products without an uploaded image.</desc>
+<rect width="240" height="240" rx="28" fill="#e2e8f0"/>
+<rect x="28" y="28" width="184" height="184" rx="22" fill="#f8fafc" stroke="#cbd5e1" stroke-width="8"/>
+<circle cx="88" cy="88" r="22" fill="#cbd5e1"/>
+<path d="M58 176l38-44 28 28 26-20 32 36H58z" fill="#94a3b8"/>
+<path d="M146 120l22 20 16-12 28 32H112z" fill="#64748b" opacity=".88"/>
+</svg>

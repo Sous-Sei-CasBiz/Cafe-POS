@@ -3,7 +3,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { formatKhr, formatKhrRate, formatUsd, formatImageUrl } from '@/lib/format';
+import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -16,7 +16,7 @@ interface Product {
     id: number;
     name: string;
     base_price_usd: string;
-    image_url: string | null;
+    image_url: string;
     is_active: boolean;
     modifiers: Modifier[];
 }
@@ -32,6 +32,7 @@ interface CartItem {
     key: string;
     product_id: number;
     name: string;
+    image_url: string;
     base_price_usd: string;
     modifier_adjustment_usd: number;
     selected_options: string[];
@@ -232,6 +233,7 @@ const addToCart = (product: Product) => {
         key: `${product.id}_default`,
         product_id: product.id,
         name: product.name,
+        image_url: product.image_url,
         base_price_usd: product.base_price_usd,
         modifier_adjustment_usd: 0,
         selected_options: [],
@@ -274,6 +276,7 @@ const addCustomizedProductToCart = () => {
         key: cartItemKeyFromSelections(product.id),
         product_id: product.id,
         name: product.name,
+        image_url: product.image_url,
         base_price_usd: product.base_price_usd,
         modifier_adjustment_usd: adjustment,
         selected_options: selectedOptions,
@@ -567,8 +570,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                             @click="addToCart(product)"
                         >
                             <div class="relative mb-3 aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
-                                <img v-if="product.image_url" :src="formatImageUrl(product.image_url)" :alt="product.name" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
-                                <div v-else class="flex h-full w-full items-center justify-center text-xs font-semibold uppercase tracking-wide text-slate-500">No Image</div>
+                                <img :src="product.image_url" :alt="product.name" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
                             </div>
                             <h2 class="line-clamp-2 text-base font-semibold text-slate-900">{{ product.name }}</h2>
                             <p class="mt-1.5 text-lg font-bold text-emerald-700">{{ formatUsd(product.base_price_usd) }}</p>

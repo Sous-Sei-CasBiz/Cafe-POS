@@ -15,6 +15,7 @@ let successTimer: number | null = null;
 const displayItems = computed(() =>
     cart.value.map((item: any) => ({
         name: item.name,
+        image_url: item.image_url || '/images/default-placeholder.svg',
         quantity: item.quantity,
         options: item.selected_options || [],
         unitPrice: Number(item.base_price_usd) + Number(item.modifier_adjustment_usd || 0),
@@ -195,10 +196,13 @@ onBeforeUnmount(() => {
                     <h2 class="text-2xl font-bold text-white">Your Order</h2>
                     <div class="mt-6 flex-1 space-y-4 overflow-y-auto">
                         <div v-for="(item, idx) in displayItems" :key="idx" class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-                            <div class="flex items-start justify-between">
-                                <div>
-                                    <p class="text-xl font-bold text-white">{{ item.quantity }}x {{ item.name }}</p>
-                                    <p v-if="item.options.length" class="mt-1 text-sm text-slate-400">{{ item.options.join(', ') }}</p>
+                            <div class="flex items-start justify-between gap-4">
+                                <div class="flex items-start gap-4">
+                                    <img :src="item.image_url" :alt="item.name" class="h-20 w-20 rounded-xl object-cover ring-1 ring-white/10" />
+                                    <div>
+                                        <p class="text-xl font-bold text-white">{{ item.quantity }}x {{ item.name }}</p>
+                                        <p v-if="item.options.length" class="mt-1 text-sm text-slate-400">{{ item.options.join(', ') }}</p>
+                                    </div>
                                 </div>
                                 <p class="text-xl font-semibold text-emerald-400">{{ formatUsd(item.subtotal) }}</p>
                             </div>

@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 interface Product {
     id: number;
     name: string;
+    image_url: string;
 }
 
 interface OrderItem {
@@ -291,6 +292,7 @@ watch(
                     <div class="mt-6 space-y-4">
                         <div v-for="item in selectedOrder.items" :key="item.id" class="rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-sm">
                             <div class="flex items-start gap-4">
+                                <img :src="item.product.image_url" :alt="item.product.name" class="h-20 w-20 shrink-0 rounded-2xl object-cover ring-1 ring-slate-200" />
                                 <span class="shrink-0 text-5xl font-black text-rose-600">{{ item.quantity }}x</span>
                                 <div class="min-w-0">
                                     <p class="text-2xl font-extrabold leading-tight text-slate-900">{{ item.product.name }}</p>
