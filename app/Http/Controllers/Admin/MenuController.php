@@ -8,6 +8,7 @@ use App\Models\Modifier;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,10 +45,18 @@ class MenuController extends Controller
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'base_price_usd' => ['required', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:1000'],
+            'image_url' => ['nullable', 'image', 'max:2048', 'mimes:jpeg,png,webp'],
             'is_active' => ['boolean'],
             'modifier_ids' => ['nullable', 'array'],
             'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
         ]);
+
+        // Handle file upload
+        if ($request->hasFile('image_url')) {
+            $file = $request->file('image_url');
+            $filename = 'products/' . time() . '_' . $file->getClientOriginalName();
+            $validated['image_url'] = Storage::disk('public')->put($filename, $file) ? $filename : null;
+        }
 
         $product = Product::query()->create($validated);
 
@@ -65,9 +74,23 @@ class MenuController extends Controller
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'base_price_usd' => ['required', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:1000'],
+            'image_url' => ['nullable', 'image', 'max:2048', 'mimes:jpeg,png,webp'],
             'modifier_ids' => ['nullable', 'array'],
             'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
         ]);
+
+        // Handle file upload
+        if ($request->hasFile('image_url')) {
+            // Delete old file if exists
+            if ($product->image_url && Storage::disk('public')->exists($product->image_url)) {
+                Storage::disk('public')->delete($product->image_url);
+            }
+
+            // Upload new file
+            $file = $request->file('image_url');
+            $filename = 'products/' . time() . '_' . $file->getClientOriginalName();
+            $validated['image_url'] = Storage::disk('public')->put($filename, $file) ? $filename : null;
+        }
 
         $product->update($validated);
 

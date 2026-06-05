@@ -59,6 +59,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 const showAddModal = ref(false);
 const editingProduct = ref<Product | null>(null);
 const togglingProductId = ref<number | null>(null);
+const previewImage = ref<string | null>(null);
 
 const blankDefaults = {
     id: null as number | null,
@@ -66,6 +67,7 @@ const blankDefaults = {
     category_id: props.allCategories[0]?.id ?? '',
     base_price_usd: '',
     description: '',
+    image_url: null as File | null,
     modifier_ids: [] as number[],
 };
 
@@ -88,6 +90,7 @@ const resetToCreateDefaults = () => {
     form.defaults({ ...blankDefaults });
     form.reset();
     form.clearErrors();
+    previewImage.value = null;
 };
 
 const submitProduct = () => {
@@ -136,10 +139,28 @@ const openEditModal = (product: Product) => {
         category_id: product.category_id,
         base_price_usd: product.base_price_usd,
         description: product.description ?? '',
+        image_url: null,
         modifier_ids: product.modifiers.map((m) => m.id),
     });
     form.reset();
+    previewImage.value = product.image_url ? `/storage/${product.image_url}` : null;
     showAddModal.value = true;
+};
+
+const handleImageUpload = (event: Event) => {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0];
+    
+    if (file) {
+        form.image_url = file;
+        
+        // Create preview
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            previewImage.value = e.target?.result as string;
+        };
+        reader.readAsDataURL(file);
+    }
 };
 </script>
 
@@ -241,6 +262,25 @@ const openEditModal = (product: Product) => {
             </header>
 
             <form @submit.prevent="submitProduct" class="space-y-5 px-5 py-5">
+                <label class="space-y-1">
+                    <span class="text-sm font-medium text-slate-900">Product Image / Thumbnail</span>
+                    <div class="flex gap-4">
+                        <div class="flex-1 space-y-2">
+                            <input 
+                                type="file" 
+                                accept="image/jpeg,image/png,image/webp" 
+                                @change="handleImageUpload"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring cursor-pointer file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                            />
+                            <p class="text-xs text-slate-500">Max 2MB • JPEG, PNG, or WebP</p>
+                        </div>
+                        <div v-if="previewImage" class="flex-shrink-0">
+                            <img :src="previewImage" alt="Preview" class="h-24 w-24 rounded-lg object-cover border border-slate-200 shadow-sm" />
+                        </div>
+                    </div>
+                    <p v-if="form.errors.image_url" class="text-xs font-medium text-rose-600">{{ form.errors.image_url }}</p>
+                </label>
+
                 <label class="space-y-1">
                     <span class="text-sm font-medium text-slate-900">Product Name</span>
                     <input v-model="form.name" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring" />
