@@ -10,3 +10,11 @@ export const formatKhr = (value: number, { symbol = '៛', roundToNearest = 100 
     const rounded = Math.round(value / roundToNearest) * roundToNearest;
     return `${formatKhrRate(rounded)} ${symbol}`;
 };
+
+export const formatImageUrl = (imageUrl: string | null): string => {
+    if (!imageUrl) return '';
+    if (imageUrl.startsWith('http') || imageUrl.startsWith('/')) {
+        return imageUrl;
+    }
+    return `/storage/${imageUrl}`;
+};

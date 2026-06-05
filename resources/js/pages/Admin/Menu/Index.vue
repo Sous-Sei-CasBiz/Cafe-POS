@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Pencil } from 'lucide-vue-next';
-import { formatUsd } from '@/lib/format';
+import { formatUsd, formatImageUrl } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -95,7 +95,7 @@ const resetToCreateDefaults = () => {
 
 const submitProduct = () => {
     if (editingProduct.value) {
-        form.put(route('admin.menu.products.update', form.id), {
+        form.put(route('admin.menu.products.update', editingProduct.value.id), {
             onSuccess: () => {
                 resetToCreateDefaults();
                 editingProduct.value = null;
@@ -143,7 +143,7 @@ const openEditModal = (product: Product) => {
         modifier_ids: product.modifiers.map((m) => m.id),
     });
     form.reset();
-    previewImage.value = product.image_url ? `/storage/${product.image_url}` : null;
+    previewImage.value = product.image_url ? formatImageUrl(product.image_url) : null;
     showAddModal.value = true;
 };
 
@@ -199,7 +199,7 @@ const handleImageUpload = (event: Event) => {
                                 <tr v-for="product in tableProducts" :key="product.id" class="border-t border-slate-100 align-top">
                                     <td class="px-4 py-3">
                                         <div class="h-12 w-12 overflow-hidden rounded-md bg-slate-100 shadow-sm">
-                                            <img v-if="product.image_url" :src="product.image_url" :alt="product.name" class="h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm" />
+                                            <img v-if="product.image_url" :src="formatImageUrl(product.image_url)" :alt="product.name" class="h-12 w-12 object-cover rounded-md bg-slate-100 shadow-sm" />
                                             <div v-else class="flex h-12 w-12 items-center justify-center text-xs font-semibold text-slate-500">N/A</div>
                                         </div>
                                     </td>

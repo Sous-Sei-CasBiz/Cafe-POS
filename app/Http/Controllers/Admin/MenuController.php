@@ -79,7 +79,7 @@ class MenuController extends Controller
             'modifier_ids.*' => ['integer', 'exists:modifiers,id'],
         ]);
 
-        // Handle file upload
+        // Handle file upload - only if a new file is provided
         if ($request->hasFile('image_url')) {
             // Delete old file if exists
             if ($product->image_url && Storage::disk('public')->exists($product->image_url)) {
@@ -90,6 +90,9 @@ class MenuController extends Controller
             $file = $request->file('image_url');
             $filename = 'products/' . time() . '_' . $file->getClientOriginalName();
             $validated['image_url'] = Storage::disk('public')->put($filename, $file) ? $filename : null;
+        } else {
+            // If no new image uploaded, remove it from validated to keep the old one
+            unset($validated['image_url']);
         }
 
         $product->update($validated);

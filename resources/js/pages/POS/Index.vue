@@ -3,7 +3,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import QrcodeVue from 'qrcode.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { formatKhr, formatKhrRate, formatUsd } from '@/lib/format';
+import { formatKhr, formatKhrRate, formatUsd, formatImageUrl } from '@/lib/format';
 
 interface Modifier {
     id: number;
@@ -567,7 +567,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                             @click="addToCart(product)"
                         >
                             <div class="relative mb-3 aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
-                                <img v-if="product.image_url" :src="product.image_url" :alt="product.name" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
+                                <img v-if="product.image_url" :src="formatImageUrl(product.image_url)" :alt="product.name" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
                                 <div v-else class="flex h-full w-full items-center justify-center text-xs font-semibold uppercase tracking-wide text-slate-500">No Image</div>
                             </div>
                             <h2 class="line-clamp-2 text-base font-semibold text-slate-900">{{ product.name }}</h2>
