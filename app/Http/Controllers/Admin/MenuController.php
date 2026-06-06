@@ -103,4 +103,11 @@ class MenuController extends Controller
 
         return to_route('admin.menu.index')->with('success', 'Product status toggled.');
     }
+
+    public function destroy(Product $product): RedirectResponse
+    {
+        $product->delete();
+
+        return back()->with('success', 'Product deleted successfully.');
+    }
 }

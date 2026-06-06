@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import QrcodeVue from 'qrcode.vue';
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { formatKhr, formatUsd } from '@/lib/format';
 
 const cart = ref<any[]>([]);
 const khqrData = ref<string | null>(null);
+const khqrMeta = ref<{ currency: 'USD' | 'KHR'; amount: number; reference: string | null; totalUsd: number; totalKhr: number } | null>(null);
 const completedOrderNumber = ref<string | null>(null);
 const exchangeRate = ref(4100);
-const screenState = ref<'ordering' | 'payment' | 'success'>('ordering');
+const screenState = ref<'ordering' | 'payment' | 'khqr' | 'success'>('ordering');
 const isShowingSuccess = ref(false);
 
 let successTimer: number | null = null;
@@ -82,6 +84,7 @@ onMounted(() => {
                 completedOrderNumber.value = null;
                 cart.value = [];
                 khqrData.value = null;
+                khqrMeta.value = null;
                 successTimer = null;
             }, 20000);
             return;
@@ -104,6 +107,7 @@ onMounted(() => {
         screenState.value = data.screenState || (data.isPaying ? 'payment' : 'ordering');
         cart.value = data.cart || [];
         khqrData.value = data.khqrData || null;
+        khqrMeta.value = data.khqrMeta || null;
     };
 
     setTimeout(() => {
@@ -143,33 +147,48 @@ onBeforeUnmount(() => {
             </div>
         </template>
 
-        <!-- PAYMENT STATE -->
+        <!-- CASH PAYMENT STATE -->
         <template v-else-if="screenState === 'payment'">
             <div class="flex w-full flex-col items-center justify-center p-12 text-center">
-                <p class="text-3xl font-bold uppercase tracking-[0.15em] text-amber-400">Please Scan to Pay</p>
-                <p class="mt-2 text-xl font-medium tracking-[0.12em] text-slate-500">សូមស្កេនដើម្បីទូទាត់</p>
+                <p class="text-3xl font-bold uppercase tracking-[0.15em] text-amber-400">Cash Payment at Counter</p>
+                <p class="mt-2 text-xl font-medium tracking-[0.12em] text-slate-500">សូមទូទាត់ជាសាច់ប្រាក់នៅបញ្ជរ</p>
 
-                <div v-if="khqrData" class="mt-10">
-                    <div class="rounded-2xl border-2 border-rose-700 bg-white p-4 shadow-2xl">
-                        <div class="rounded-xl border-2 border-sky-800 bg-white p-4">
-                            <p class="text-center text-sm font-semibold uppercase tracking-[0.2em] text-sky-800">KHQR Payment</p>
-                            <div class="mt-4 flex justify-center">
-                                <div class="rounded-xl border border-slate-200 bg-white p-2">
-                                    <svg class="h-64 w-64" viewBox="0 0 300 300">
-                                        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" class="text-sm fill-slate-500">QR Code</text>
-                                    </svg>
-                                </div>
-                            </div>
-                            <p class="mt-4 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(totalKhr) }}</p>
-                        </div>
-                    </div>
+                <div class="mt-10 rounded-2xl border border-slate-800 bg-slate-900 p-10 shadow-2xl">
+                    <p class="text-5xl font-black text-white">{{ formatUsd(totalUsd) }}</p>
+                    <p class="mt-2 text-3xl font-bold text-amber-400">{{ formatKhr(totalKhr) }}</p>
+                    <p class="mt-6 text-lg text-slate-500">Cashier is collecting payment now.</p>
                 </div>
+            </div>
+        </template>
 
-                <div v-else class="mt-10">
-                    <div class="rounded-2xl border border-slate-800 bg-slate-900 p-10 shadow-2xl">
-                        <p class="text-5xl font-black text-white">{{ formatUsd(totalUsd) }}</p>
-                        <p class="mt-2 text-3xl font-bold text-amber-400">{{ formatKhr(totalKhr) }}</p>
-                        <p class="mt-6 text-lg text-slate-500">Cash payment at counter</p>
+        <!-- KHQR PAYMENT STATE -->
+        <template v-else-if="screenState === 'khqr'">
+            <div class="flex w-full flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.18),_transparent_40%),linear-gradient(135deg,_#020617,_#0f172a_55%,_#111827)] p-12 text-center">
+                <p class="text-3xl font-black uppercase tracking-[0.18em] text-amber-300">Please Scan to Pay</p>
+                <p class="mt-2 text-xl font-semibold tracking-[0.12em] text-slate-200">សូមស្កេនដើម្បីទូទាត់</p>
+
+                <div class="mt-10 w-full max-w-2xl rounded-[2rem] border border-white/10 bg-white/95 p-8 text-slate-900 shadow-2xl shadow-sky-950/40 backdrop-blur">
+                    <div class="flex flex-col items-center gap-6 lg:flex-row lg:items-center lg:justify-between">
+                        <div class="flex justify-center lg:w-1/2">
+                            <div class="rounded-[1.5rem] border-4 border-rose-700 bg-white p-4 shadow-lg">
+                                <QrcodeVue v-if="khqrData" :value="khqrData" :size="260" level="M" render-as="svg" />
+                            </div>
+                        </div>
+                        <div class="lg:w-1/2 lg:text-left">
+                            <p class="text-xs font-bold uppercase tracking-[0.22em] text-sky-700">Bakong KHQR</p>
+                            <h2 class="mt-2 text-4xl font-black text-slate-900">Cafe POS</h2>
+                            <p class="mt-4 text-lg font-semibold text-slate-700">
+                                {{ khqrMeta?.currency === 'USD' ? formatUsd(khqrMeta?.amount ?? 0) : formatKhr(khqrMeta?.amount ?? 0) }}
+                            </p>
+                            <p class="mt-2 text-2xl font-bold text-rose-700">
+                                {{ formatUsd(khqrMeta?.totalUsd ?? totalUsd) }} / {{ formatKhr(khqrMeta?.totalKhr ?? totalKhr) }}
+                            </p>
+                            <p class="mt-4 text-sm font-medium text-slate-500">Reference: {{ khqrMeta?.reference || 'Pending' }}</p>
+                            <div class="mt-6 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800">
+                                <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500"></span>
+                                Waiting for payment confirmation
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

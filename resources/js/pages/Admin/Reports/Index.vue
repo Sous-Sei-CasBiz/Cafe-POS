@@ -81,18 +81,26 @@ const monthOptions = computed(() => {
 
 const orders = computed(() => props.recentOrders.data);
 
+const activeFilterParams = computed(() => {
+    const params: Record<string, string> = {};
+
+    if (selectedMonth.value) {
+        params.month = selectedMonth.value;
+    } else {
+        if (startDate.value) params.start_date = startDate.value;
+        if (endDate.value) params.end_date = endDate.value;
+    }
+
+    return params;
+});
+
 const applyFilters = (page = 1) => {
     const payload: Record<string, string | number> = {
         per_page: props.recentOrders.per_page,
         page,
     };
 
-    if (selectedMonth.value) {
-        payload.month = selectedMonth.value;
-    } else {
-        if (startDate.value) payload.start_date = startDate.value;
-        if (endDate.value) payload.end_date = endDate.value;
-    }
+    Object.assign(payload, activeFilterParams.value);
 
     router.get(route('admin.reports.index'), payload, { preserveState: true, replace: true });
 };
@@ -118,32 +126,9 @@ const resetFilters = () => {
     applyFilters(1);
 };
 
-const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
-
 const exportCsv = () => {
-    const headers = ['Order ID', 'Date Time', 'Payment Method', 'USD Total', 'KHR Total', 'Status'];
-    const rows = orders.value.map((order) => [
-        order.id,
-        formatTime(order.created_at),
-        paymentLabel(order.payment_method),
-        Number(order.total_usd).toFixed(2),
-        Number(order.total_khr),
-        order.status,
-    ]);
-
-    const csv = [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    const stamp = new Date().toISOString().slice(0, 10);
-
-    link.href = url;
-    link.download = `transactions-${stamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const url = route('admin.reports.export', activeFilterParams.value);
+    window.open(url, '_blank');
 };
 
 const exportPdf = () => {
@@ -186,26 +171,30 @@ const exportPdf = () => {
                     <div class="grid gap-3 lg:grid-cols-6 print:hidden">
                         <label class="lg:col-span-1">
                             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Start Date</span>
-                            <input v-model="startDate" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                            <input v-model="startDate" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
                         </label>
                         <label class="lg:col-span-1">
                             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">End Date</span>
-                            <input v-model="endDate" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                            <input v-model="endDate" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
                         </label>
                         <label class="lg:col-span-2">
                             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Month Selector</span>
-                            <select v-model="selectedMonth" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            <select v-model="selectedMonth" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900">
                                 <option value="">All Months</option>
                                 <option v-for="month in monthOptions" :key="month" :value="month">{{ month }}</option>
                             </select>
                         </label>
-                        <div class="flex flex-wrap items-end gap-2 lg:col-span-2">
-                            <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" @click="resetFilters">
-                                Reset Filters
-                            </button>
-                            <button type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white" @click="applyFilters(1)">Apply Filters</button>
-                            <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" @click="exportCsv">Export Excel (CSV)</button>
-                            <button type="button" class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white" @click="exportPdf">Export PDF</button>
+                        <div class="flex flex-wrap items-end justify-between gap-3 lg:col-span-2">
+                            <div class="flex flex-wrap items-end gap-2">
+                                <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" @click="resetFilters">
+                                    Reset Filters
+                                </button>
+                                <button type="button" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white" @click="applyFilters(1)">Apply Filters</button>
+                            </div>
+                            <div class="flex flex-wrap items-end gap-2">
+                                <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" @click="exportCsv">Export Excel (CSV)</button>
+                                <button type="button" class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white" @click="exportPdf">Export PDF</button>
+                            </div>
                         </div>
                     </div>
 

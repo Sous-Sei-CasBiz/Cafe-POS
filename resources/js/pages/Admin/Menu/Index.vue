@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Pencil } from 'lucide-vue-next';
+import { Pencil, Trash2 } from 'lucide-vue-next';
 import { formatUsd } from '@/lib/format';
 
 interface Modifier {
@@ -70,6 +70,7 @@ const showAddModal = ref(false);
 const isEditMode = ref(false);
 const selectedProductId = ref<number | null>(null);
 const togglingProductId = ref<number | null>(null);
+const deletingProductId = ref<number | null>(null);
 const previewImage = ref<string | null>(null);
 const fileInputKey = ref(0);
 
@@ -193,6 +194,21 @@ const toggleStatus = (product: Product) => {
     });
 };
 
+const deleteProduct = (product: Product) => {
+    if (!window.confirm(`Delete "${product.name}" from the menu? Historical orders will be preserved.`)) {
+        return;
+    }
+
+    deletingProductId.value = product.id;
+
+    router.delete(route('admin.menu.products.destroy', product.id), {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingProductId.value = null;
+        },
+    });
+};
+
 </script>
 
 <template>
@@ -260,6 +276,14 @@ const toggleStatus = (product: Product) => {
                                                 @click="openEditModal(product)"
                                             >
                                                 <Pencil class="h-4 w-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                :disabled="deletingProductId === product.id"
+                                                class="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                                @click="deleteProduct(product)"
+                                            >
+                                                <Trash2 class="h-4 w-4" />
                                             </button>
                                             <button
                                                 type="button"

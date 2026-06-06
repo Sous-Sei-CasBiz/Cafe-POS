@@ -48,6 +48,28 @@ interface POSPageProps {
     };
 }
 
+interface KhqrInitResponse {
+    order_id: number;
+    daily_number: number;
+    payment_status: 'pending' | 'paid' | 'failed';
+    payload: string;
+    md5: string;
+    currency: 'USD' | 'KHR';
+    amount: number;
+    reference: string;
+    total_usd: number;
+    total_khr: number;
+}
+
+interface KhqrStatusResponse {
+    order_id: number;
+    daily_number: number;
+    payment_status: 'pending' | 'paid' | 'failed';
+    status: string;
+    khqr_paid_at: string | null;
+    verification_error?: string | null;
+}
+
 const props = defineProps<{
     categories: Category[];
     exchangeRate: number;
@@ -62,6 +84,7 @@ const cart = ref<CartItem[]>([]);
 const activeProductForModifiers = ref<Product | null>(null);
 const showPaymentModal = ref(false);
 const paymentMethod = ref<PaymentMethod>('cash');
+const khqrCurrency = ref<'USD' | 'KHR'>('KHR');
 const cashReceivedUsd = ref<string>('');
 const cashReceivedKhr = ref<string>('');
 const isSubmittingOrder = ref(false);
@@ -69,6 +92,10 @@ const localSuccessMessage = ref('');
 const networkError = ref<string | null>(null);
 const isOffline = ref(!navigator.onLine);
 const paymentReference = ref('');
+const khqrPayloadData = ref<string | null>(null);
+const khqrOrderId = ref<number | null>(null);
+const khqrOrderReference = ref<string | null>(null);
+const khqrStatusMessage = ref('Generate the KHQR to start payment.');
 const receiptData = ref<{
     items: { name: string; quantity: number; options: string[]; unitPrice: number; subtotal: number }[];
     totalUsd: number;
@@ -93,10 +120,11 @@ const effectiveExchangeRate = computed(() => {
     return getLocalExchangeRate();
 });
 
-const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayload.value : null);
+const activeKhqrCode = computed(() => showPaymentModal.value && paymentMethod.value === 'khqr' ? khqrPayloadData.value : null);
 const currentOrderNumber = ref<string | null>(null);
 const currentScreenState = computed(() => {
     if (currentOrderNumber.value) return 'success';
+    if (showPaymentModal.value && paymentMethod.value === 'khqr' && activeKhqrCode.value) return 'khqr';
     if (showPaymentModal.value) return 'payment';
     return 'ordering';
 });
@@ -114,6 +142,13 @@ const broadcastState = () => {
         screenState: currentScreenState.value,
         isPaying: !!showPaymentModal.value,
         khqrData: activeKhqrCode.value || null,
+        khqrMeta: activeKhqrCode.value ? {
+            currency: khqrCurrency.value,
+            amount: khqrCurrency.value === 'USD' ? khqrAmountUsd.value : khqrAmountKhr.value,
+            reference: khqrOrderReference.value,
+            totalUsd: khqrAmountUsd.value,
+            totalKhr: khqrAmountKhr.value,
+        } : null,
         completedDailyNumber: currentOrderNumber.value || null,
         completedOrderNumber: currentOrderNumber.value || null,
         exchangeRate: effectiveExchangeRate.value,
@@ -155,6 +190,7 @@ onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     window.removeEventListener('pos-config-updated', handlePosConfigUpdated);
+    stopKhqrPolling();
     posChannel.close();
 });
 
@@ -349,13 +385,14 @@ const smartSplitChange = computed(() => {
 });
 const canCompleteOrder = computed(() => {
     if (paymentMethod.value === 'khqr') {
-        return totalUsd.value > 0;
+        return totalUsd.value > 0 && khqrOrderId.value === null;
     }
 
     return isCashCovered.value && totalUsd.value > 0;
 });
 const khqrAmountKhr = computed(() => Math.max(totalKhr.value, 0));
 const khqrAmountUsd = computed(() => Number(totalUsd.value.toFixed(2)));
+const selectedKhqrAmount = computed(() => khqrCurrency.value === 'USD' ? khqrAmountUsd.value : khqrAmountKhr.value);
 
 const formatCartOption = (option: string) => {
     const value = option.trim().toLowerCase();
@@ -372,25 +409,6 @@ const formatCartOptionsForReceipt = (options: string[]) => {
     return options.map(formatCartOption).join(', ');
 };
 
-const buildTlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
-
-const buildMockKhqrPayload = () => {
-    const payloadFormatIndicator = buildTlv('00', '01');
-    const pointOfInitiationMethod = buildTlv('01', '12');
-    const merchantAccount = buildTlv('29', `${buildTlv('00', 'bakong')}${buildTlv('01', 'cafe.pos.demo')}`);
-    const merchantCategoryCode = buildTlv('52', '5812');
-    const transactionCurrency = buildTlv('53', '116');
-    const transactionAmount = buildTlv('54', String(khqrAmountKhr.value));
-    const countryCode = buildTlv('58', 'KH');
-    const merchantName = buildTlv('59', 'Cafe POS Demo');
-    const merchantCity = buildTlv('60', 'Phnom Penh');
-    const additionalData = buildTlv('62', `${buildTlv('01', paymentReference.value || 'POS000001')}`);
-    const mockCrc = buildTlv('63', 'ABCD');
-
-    return `${payloadFormatIndicator}${pointOfInitiationMethod}${merchantAccount}${merchantCategoryCode}${transactionCurrency}${transactionAmount}${countryCode}${merchantName}${merchantCity}${additionalData}${mockCrc}`;
-};
-
-const khqrPayload = computed(() => buildMockKhqrPayload());
 const modalItemTotalUsd = computed(() => {
     const product = activeProductForModifiers.value;
     if (!product) return 0;
@@ -412,18 +430,215 @@ const modalItemTotalUsd = computed(() => {
 
 const openPaymentModal = () => {
     paymentMethod.value = 'cash';
+    khqrCurrency.value = 'KHR';
     cashReceivedUsd.value = '';
     cashReceivedKhr.value = '';
     paymentReference.value = `POS-${Date.now().toString().slice(-8)}`;
+    khqrPayloadData.value = null;
+    khqrOrderId.value = null;
+    khqrOrderReference.value = null;
+    khqrStatusMessage.value = 'Generate the KHQR to start payment.';
     showPaymentModal.value = true;
 };
 
+let khqrPollingTimer: number | null = null;
+
+const stopKhqrPolling = () => {
+    if (khqrPollingTimer !== null) {
+        window.clearInterval(khqrPollingTimer);
+        khqrPollingTimer = null;
+    }
+};
+
+const finalizeSuccessfulOrder = (dailyNumber: string | null, orderReference?: string | null) => {
+    if (receiptData.value) {
+        receiptData.value.dailyNumber = dailyNumber;
+        if (orderReference) {
+            receiptData.value.orderRef = orderReference;
+        }
+    }
+
+    currentOrderNumber.value = dailyNumber;
+    broadcastState();
+
+    if (getLocalPrintEnabled() && receiptData.value) {
+        setTimeout(() => { window.print(); }, 80);
+    }
+
+    setTimeout(() => {
+        cart.value = [];
+        closePaymentModal();
+        receiptData.value = null;
+    }, 200);
+
+    const displayMsg = dailyNumber ? `Order #${dailyNumber} Sent to Customer Display` : 'Order Completed Successfully';
+    localSuccessMessage.value = displayMsg;
+    setTimeout(() => {
+        localSuccessMessage.value = '';
+    }, 2500);
+};
+
+const getCookieValue = (name: string) => {
+    const escapedName = name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1');
+    const match = document.cookie.match(new RegExp(`(?:^|; )${escapedName}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+};
+
+const getCsrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+
+const requestJson = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
+    const csrfToken = getCsrfToken();
+    const xsrfToken = getCookieValue('XSRF-TOKEN') ?? '';
+    const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(options.method && options.method !== 'GET'
+                ? {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-XSRF-TOKEN': xsrfToken,
+                }
+                : {}),
+            ...(options.headers ?? {}),
+        },
+        ...options,
+    });
+
+    const payload = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        let message = payload.message || 'Request failed.';
+        if (payload.errors) {
+            const fieldErrors = Object.entries(payload.errors)
+                .map(([field, msgs]) => `${field}: ${(msgs as string[]).join(', ')}`)
+                .join('; ');
+            message += ` [${fieldErrors}]`;
+        }
+        throw new Error(message);
+    }
+
+    return payload as T;
+};
+
 const closePaymentModal = () => {
+    stopKhqrPolling();
     showPaymentModal.value = false;
+    khqrPayloadData.value = null;
+    khqrOrderId.value = null;
+    khqrOrderReference.value = null;
+    khqrStatusMessage.value = 'Generate the KHQR to start payment.';
+};
+
+const pollKhqrStatus = () => {
+    if (!khqrOrderId.value) return;
+
+    stopKhqrPolling();
+    khqrPollingTimer = window.setInterval(async () => {
+        if (!khqrOrderId.value) {
+            stopKhqrPolling();
+            return;
+        }
+
+        try {
+            const status = await requestJson<KhqrStatusResponse>(route('orders.status', khqrOrderId.value));
+
+            if (status.payment_status === 'paid') {
+                stopKhqrPolling();
+                khqrStatusMessage.value = 'Payment confirmed. Finalizing order...';
+                finalizeSuccessfulOrder(String(status.daily_number), khqrOrderReference.value);
+                return;
+            }
+
+            if (status.verification_error) {
+                stopKhqrPolling();
+                khqrStatusMessage.value = status.verification_error;
+                networkError.value = status.verification_error;
+                return;
+            }
+
+            khqrStatusMessage.value = 'Waiting for Bakong payment confirmation...';
+        } catch (error) {
+            stopKhqrPolling();
+            networkError.value = error instanceof Error ? error.message : 'Unable to confirm KHQR payment status.';
+            isSubmittingOrder.value = false;
+        }
+    }, 3000);
+};
+
+const initiateKhqrPayment = async () => {
+    if (isSubmittingOrder.value || cart.value.length === 0 || isOffline.value) {
+        return;
+    }
+
+    networkError.value = null;
+    isSubmittingOrder.value = true;
+    khqrStatusMessage.value = 'Generating secure KHQR payload...';
+
+    receiptData.value = {
+        items: cart.value.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            options: item.selected_options,
+            unitPrice: itemUnitTotalUsd(item),
+            subtotal: itemSubtotalUsd(item),
+        })),
+        totalUsd: totalUsd.value,
+        totalKhr: totalKhr.value,
+        exchangeRate: effectiveExchangeRate.value,
+        paymentMethod: 'khqr',
+        orderRef: paymentReference.value,
+        dailyNumber: null,
+    };
+
+    try {
+        const response = await requestJson<KhqrInitResponse>(route('orders.khqr'), {
+            method: 'POST',
+            body: JSON.stringify({
+                total_usd: Number(totalUsd.value.toFixed(2)),
+                total_khr: totalKhr.value,
+                exchange_rate: Math.round(effectiveExchangeRate.value),
+                payment_method: 'khqr',
+                khqr_currency: khqrCurrency.value,
+                cart: cart.value.map((item) => ({
+                    product_id: item.product_id,
+                    quantity: item.quantity,
+                    base_price_usd: Number(item.base_price_usd),
+                    modifier_adjustment_usd: item.modifier_adjustment_usd,
+                    selected_options: item.selected_options,
+                })),
+            }),
+        });
+
+        khqrOrderId.value = response.order_id;
+        khqrPayloadData.value = response.payload;
+        khqrOrderReference.value = response.reference;
+        paymentReference.value = response.reference;
+        khqrStatusMessage.value = 'KHQR ready. Waiting for customer scan and payment...';
+
+        if (receiptData.value) {
+            receiptData.value.orderRef = response.reference;
+        }
+
+        broadcastState();
+        pollKhqrStatus();
+    } catch (error) {
+        receiptData.value = null;
+        khqrStatusMessage.value = 'Unable to generate KHQR.';
+        networkError.value = error instanceof Error ? error.message : 'Unable to generate KHQR payment.';
+    } finally {
+        isSubmittingOrder.value = false;
+    }
 };
 
 const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
     const effectivePaymentMethod: PaymentMethod = forcedPaymentMethod === 'cash' || forcedPaymentMethod === 'khqr' ? forcedPaymentMethod : paymentMethod.value;
+
+    if (effectivePaymentMethod === 'khqr') {
+        void initiateKhqrPayment();
+        return;
+    }
 
     if ((!canCompleteOrder.value && !forcedPaymentMethod) || isSubmittingOrder.value || cart.value.length === 0) {
         return;
@@ -458,7 +673,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
         {
             total_usd: Number(totalUsd.value.toFixed(2)),
             total_khr: totalKhr.value,
-            exchange_rate: effectiveExchangeRate.value,
+            exchange_rate: Math.round(effectiveExchangeRate.value),
             payment_method: effectivePaymentMethod,
             cart: cart.value.map((item) => ({
                 product_id: item.product_id,
@@ -472,29 +687,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
             onSuccess: (page) => {
                 const successPage = page as { props?: POSPageProps };
                 const orderNumber = successPage.props?.flash?.daily_number;
-
-                if (receiptData.value) {
-                    receiptData.value.dailyNumber = orderNumber ? String(orderNumber) : null;
-                }
-
-                currentOrderNumber.value = orderNumber ? String(orderNumber) : null;
-                broadcastState();
-
-                if (getLocalPrintEnabled() && receiptData.value) {
-                    setTimeout(() => { window.print(); }, 80);
-                }
-
-                setTimeout(() => {
-                    cart.value = [];
-                    closePaymentModal();
-                    receiptData.value = null;
-                }, 200);
-
-                const displayMsg = orderNumber ? `Order #${orderNumber} Sent to Customer Display` : 'Order Completed Successfully';
-                localSuccessMessage.value = displayMsg;
-                setTimeout(() => {
-                    localSuccessMessage.value = '';
-                }, 2500);
+                finalizeSuccessfulOrder(orderNumber ? String(orderNumber) : null);
             },
             onError: (errors) => {
                 networkError.value = 'Network or server error. Your cart is preserved. Please try again.';
@@ -745,6 +938,10 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                 </header>
 
                 <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+                    <div v-if="networkError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                        {{ networkError }}
+                    </div>
+
                     <section>
                         <h3 class="text-sm font-semibold text-slate-900">Payment Method</h3>
                         <div class="mt-3 grid grid-cols-2 gap-2">
@@ -752,6 +949,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                                 type="button"
                                 class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
                                 :class="paymentMethod === 'cash' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-800'"
+                                :disabled="khqrOrderId !== null"
                                 @click="paymentMethod = 'cash'"
                             >
                                 Cash
@@ -760,6 +958,7 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                                 type="button"
                                 class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
                                 :class="paymentMethod === 'khqr' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-800'"
+                                :disabled="khqrOrderId !== null"
                                 @click="paymentMethod = 'khqr'"
                             >
                                 KHQR
@@ -822,32 +1021,58 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                     </section>
 
                     <section v-else class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <div class="mb-4 grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                class="rounded-xl border px-4 py-2 text-sm font-semibold transition"
+                                :class="khqrCurrency === 'KHR' ? 'border-rose-500 bg-rose-50 text-rose-800' : 'border-slate-300 bg-white text-slate-700'"
+                                :disabled="khqrOrderId !== null"
+                                @click="khqrCurrency = 'KHR'"
+                            >
+                                Charge in KHR
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-xl border px-4 py-2 text-sm font-semibold transition"
+                                :class="khqrCurrency === 'USD' ? 'border-rose-500 bg-rose-50 text-rose-800' : 'border-slate-300 bg-white text-slate-700'"
+                                :disabled="khqrOrderId !== null"
+                                @click="khqrCurrency = 'USD'"
+                            >
+                                Charge in USD
+                            </button>
+                        </div>
                         <div class="mx-auto max-w-sm rounded-2xl border-2 border-rose-700 bg-white p-4 shadow-sm">
                             <div class="rounded-xl border-2 border-sky-800 bg-white p-4">
                                 <p class="text-center text-xs font-semibold uppercase tracking-[0.2em] text-sky-800">KHQR Payment</p>
-                                <p class="mt-2 text-center text-lg font-bold text-slate-900">Cafe POS Demo</p>
+                                <p class="mt-2 text-center text-lg font-bold text-slate-900">Cafe POS Bakong</p>
                                 <p class="mt-1 text-center text-xs text-slate-600">Order ID: {{ paymentReference }}</p>
-                                <p class="mt-3 text-center text-3xl font-extrabold text-rose-700">{{ formatKhr(khqrAmountKhr) }}</p>
+                                <p class="mt-3 text-center text-3xl font-extrabold text-rose-700">
+                                    {{ khqrCurrency === 'USD' ? formatUsd(selectedKhqrAmount) : formatKhr(selectedKhqrAmount) }}
+                                </p>
                                 <p class="mt-2 text-center text-sm font-bold text-slate-900">Total Amount: {{ formatUsd(khqrAmountUsd) }} / {{ formatKhr(khqrAmountKhr) }}</p>
 
                                 <div class="mt-4 flex justify-center">
                                     <div class="rounded-xl border border-slate-200 bg-white p-2">
-                                        <QrcodeVue :value="khqrPayload" :size="170" level="M" render-as="svg" />
+                                        <QrcodeVue v-if="activeKhqrCode" :value="activeKhqrCode" :size="170" level="M" render-as="svg" />
+                                        <div v-else class="flex h-[170px] w-[170px] items-center justify-center text-center text-xs font-semibold text-slate-400">
+                                            KHQR code will appear here
+                                        </div>
                                     </div>
                                 </div>
 
-                                <p class="mt-3 text-center text-[11px] text-slate-500">Mock EMVCo payload generated locally for development.</p>
+                                <div class="mt-4 flex justify-center">
+                                    <button
+                                        type="button"
+                                        :disabled="isSubmittingOrder || isOffline || khqrOrderId !== null"
+                                        class="rounded-lg px-4 py-2 text-sm font-semibold text-white transition"
+                                        :class="!isSubmittingOrder && !isOffline && khqrOrderId === null ? 'bg-sky-700 hover:bg-sky-800' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                                        @click="submitOrder('khqr')"
+                                    >
+                                        {{ isSubmittingOrder ? 'Generating KHQR...' : (khqrOrderId ? 'KHQR Generated' : 'Generate KHQR') }}
+                                    </button>
+                                </div>
 
-                                <button
-                                    type="button"
-                                    class="mt-4 w-full rounded-lg px-3 py-2 text-sm font-semibold text-white transition"
-                                    :class="isOffline ? 'cursor-not-allowed bg-slate-400' : 'bg-sky-700 hover:bg-sky-800'"
-                                    :disabled="isSubmittingOrder || isOffline"
-                                    @click="submitOrder('khqr')"
-                                >
-                                    <span v-if="isOffline">Offline - Unavailable</span>
-                                    <span v-else>[Dev] Simulate Successful Scan</span>
-                                </button>
+                                <p class="mt-3 text-center text-[11px] text-slate-500">{{ khqrStatusMessage }}</p>
                             </div>
                         </div>
                     </section>
@@ -867,17 +1092,17 @@ const submitOrder = (forcedPaymentMethod?: PaymentMethod) => {
                         </button>
                         <button
                             type="button"
-                            :disabled="!canCompleteOrder || isSubmittingOrder || isOffline"
+                            :disabled="paymentMethod === 'khqr' ? true : (!canCompleteOrder || isSubmittingOrder || isOffline)"
                             class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition"
-                            :class="canCompleteOrder && !isSubmittingOrder && !isOffline ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
+                            :class="paymentMethod !== 'khqr' && canCompleteOrder && !isSubmittingOrder && !isOffline ? 'bg-emerald-600 hover:bg-emerald-700' : 'cursor-not-allowed bg-slate-300 opacity-80'"
                             @click="submitOrder()"
                         >
                             <span v-if="isSubmittingOrder" class="inline-flex items-center gap-2">
                                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/70 border-t-transparent"></span>
-                                Processing...
+                                {{ paymentMethod === 'khqr' ? 'Waiting for Payment...' : 'Processing...' }}
                             </span>
                             <span v-else-if="isOffline">Offline</span>
-                            <span v-else>Complete Order</span>
+                            <span v-else>{{ paymentMethod === 'khqr' ? 'Use Generate KHQR Above' : 'Complete Order' }}</span>
                         </button>
                     </div>
                 </footer>

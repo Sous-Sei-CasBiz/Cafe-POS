@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'bakong' => [
+        'token' => env('BAKONG_TOKEN'),
+        'account_id' => env('BAKONG_ACCOUNT_ID', 'vannak_dim@cadi'),
+        'merchant_name' => env('BAKONG_MERCHANT_NAME', 'VANNAK DIM'),
+        'merchant_city' => env('BAKONG_MERCHANT_CITY', 'Phnom Penh'),
+        'is_test' => env('BAKONG_IS_TEST', true),
+    ],
+
 ];
